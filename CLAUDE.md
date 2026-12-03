@@ -151,7 +151,7 @@ folder 一律 `globe-invest/app/<x>/index.html`。本地整站 `globe-invest-app
 |---|---|---|---|
 | Brownian | `projects/brownian-motion-simulator/index.html`（本地 :8132）| `globe-invest/app/brownian/index.html` | `/brownian` |
 | Options Guide | `projects/options_guide.html` | `globe-invest/app/options/index.html` | `/options` |
-| Sankey 工具 | `projects/sankey-diagram-demo/index.html`（本地 `sankey-diagram-demo` :8137）| `globe-invest/app/sankey/index.html` | `/sankey` |
+| Sankey 工具 | `chart-tools/sankey-diagram.html`（2026-12-03 起搬進 chart-tools 巢狀 repo，本地 `chart-tools` :8158；舊的 `projects/sankey-diagram-demo` 已刪）| `globe-invest/app/sankey/index.html`＋`_shared.js` | `/sankey`（**用 `scripts/sync-sankey.ps1` 同步**：本地 vendor 改回 CDN、拿掉工作台專用的返回連結與收集籃按鈕；寫入後到 globe-invest commit＋push）|
 | Research 報告 | `research/<ticker>-…/*.html` | `globe-invest/app/research/*.html` | `/research/<FILE>.html` |
 | Warning 舊 dev | `projects/market-warning-radar/`（本地 :8130）| `globe-invest/app/warning/` | `/warning` |
 | 猛健樂完全解析（藥物專題雜誌）| `projects/mounjaro-magazine/index.html`（本地 `mounjaro-magazine` :8173）| `globe-invest/app/mounjaro/index.html` | `/mounjaro`（route 於 `globe-invest/server.js` 手動註冊，非資料夾自動對應）|
@@ -225,7 +225,7 @@ folder 一律 `globe-invest/app/<x>/index.html`。本地整站 `globe-invest-app
 | 股票分析器 | `projects/stock-analyzer/` | — |
 | 科技估值篩選 | `projects/tech-value-screener/` | — |
 | 食物熱量查詢 | `projects/food-calorie-lookup/` | `food-calorie-lookup` :8131 |
-| **報告用圖表產生器**（折線／長條／甘特／圓餅／瀑布／散點／熱力圖／分層關係／堆疊面積／雷達／箱型）| `chart-tools/`（**2026-12-03 起是自己的巢狀 repo** `Playboy769/chart-tools`，私有；主 repo 以 `.gitignore` 排除，改動在它自己的 repo commit／push）| `chart-tools` :8158 |
+| **報告用圖表產生器**（折線／長條／甘特／圓餅／瀑布／散點／熱力圖／分層關係／堆疊面積／雷達／箱型／Sankey）| `chart-tools/`（**2026-12-03 起是自己的巢狀 repo** `Playboy769/chart-tools`，私有；主 repo 以 `.gitignore` 排除，改動在它自己的 repo commit／push）。`index.html` 是**工作台**：左側分類＋搜尋選單、右側 iframe 開工具、`#工具名` 記住目前工具，左下有「配色記憶」（檢視／刪除 `chart-tools:colors`）與「收集籃」（各工具輸出區按「加入收集籃」存進 `chart-tools:basket`，可逐張複製或下載合併 HTML）| `chart-tools` :8158 |
 | 象限圖產生器（2×2 散點）| `projects/quadrant-chart-demo/`（單一 `index.html`）| `quadrant-chart-demo` :8160 |
 | Earnings 分析（範本源 JNJ，見下方框架章節）| `research/<ticker>-analysis-*/`；各 ticker 一資料夾 | panw :8133 / sumco :8134 / dell :8135 / tsmc :8138 / ms :8139 / lrcx :8140 |
 | SEC 抓取工具（VBA）| `SEC-Filing-Fetcher/`（`.bas`+`.xlsm`）| — |
@@ -2242,7 +2242,8 @@ both repos.
   `RR4/company-research-*`.
 - `scripts/` — maintenance scripts: `sync-globe-invest.ps1` (GlobalEco/InvestFrame/CausalFrame →
   globe-invest/app/), `sync-article-db.ps1` (article_db/index.html → article-db-api remote),
-  `sync-shared-vba.ps1` (`shared-vba/*.bas` → SEC-Filing-Fetcher + RR4 workbooks)
+  `sync-shared-vba.ps1` (`shared-vba/*.bas` → SEC-Filing-Fetcher + RR4 workbooks),
+  `sync-sankey.ps1` (`chart-tools/sankey-diagram.html` → `globe-invest/app/sankey/`, vendor paths rewritten to CDN)
 
 ## Commit hygiene
 
@@ -2401,11 +2402,12 @@ AAOI/ATI/AXTI 交叉驗證）。
      3–5 年／3 年以上）；承諾對象若與本 tab 已揭露的特定供應商重疊，在同一張表內直接加註
      對應關係。缺資料明確寫「無此資料/不適用」，不可略過不提。
    - **關係圖畫法**：上下游關係（含營收流向/股權結構等其他 Sankey 適用的關係）用
-     [projects/sankey-diagram-demo](projects/sankey-diagram-demo/index.html) 這個工具產生，
+     `chart-tools/sankey-diagram.html`（chart-tools 工作台裡的「Sankey 流向圖」）這個工具產生，
      不要每次手刻。流程：① 讀 filing 萃取節點/連結，整理成該工具吃的 JSON
      `{"nodes":[{"id","label","color"}],"links":[{"source","target","value"}]}`（value 用估計
      的相對規模即可，工具會自動依最大值縮放，不需要換算成固定像素）；② 開
-     `sankey-diagram-demo`（launch.json 設定名稱同名，port 8137）的 JSON 分頁貼上/套用，
+     `chart-tools`（launch.json 設定名稱同名，port 8158，`#sankey-diagram`）的 JSON 分頁貼上/套用
+     （或「貼上／配色」分頁直接貼三欄「來源｜目標｜數值」表格），
      檢查關係與顏色無誤；③ 在 JSON 分頁按「產生嵌入代碼」，複製產出的唯讀
      `<div>+<script>` 區塊；④ 貼進該公司 `Analysis.html` 的「供應鏈」tab，包在 `.card`
      裡即可 —— 這段嵌入代碼是自包含的，會自動偵測並注入 **D3（`d3@7` ＋
@@ -2429,7 +2431,8 @@ AAOI/ATI/AXTI 交叉驗證）。
      > 按鈕。側欄多一個 Mermaid 分頁，語法與節點／連結表格雙向同步。⚠️ Mermaid sankey 的 parser
      > **不接受中文節點名**（實測直接報錯），所以中文節點在語法裡以 `N1`、`N2`… 代號表示，對照與顏色記在
      > `%% ct-nodes` 註解，渲染後依節點順序換回原文並上色（Mermaid sankey 本身也沒有逐節點顏色設定）。
-     > 這一頁的 mermaid.js 走 CDN（跟它原本的 D3 一樣），不是 chart-tools 的 vendored 版本。
+     > 編輯器本身 2026-12-03 起用 chart-tools 本地 `vendor/`（d3、d3-sankey、mermaid，離線可用），
+     > 但**產出的 D3 嵌入代碼與「Mermaid 原始碼＋CDN」仍走 jsdelivr**（報告端沒有 vendor/）。
 5. **風險矩陣**（收尾必備）— 高/中/低色彩徽章＋論證段落；至少一條是**獨創前瞻風險**
    （從分散答覆拼湊出的時間點/條款重疊，非管理層直接承認）；納入 Form 4 內部人
    交易訊號（若有）。
@@ -2490,7 +2493,7 @@ SVG 沒有這層保護，元素排太密、標籤字數估太窄都會讓相鄰�
 | 3 技術與產品線 | BU 營收橫條（QoQ%、佔比） | `bar-chart`（橫向） | 視情況 |
 | 3 技術與產品線 | 技術節點、認證與量產時程 | `gantt-chart` | 視情況 |
 | 4 供應鏈 | 上下游**結構**（誰供給誰、分幾層） | `chain-diagram` | **必備** |
-| 4 供應鏈 | 上下游**流量**（線寬＝金額/比重） | `sankey-diagram-demo` | **必備** |
+| 4 供應鏈 | 上下游**流量**（線寬＝金額/比重） | `chart-tools/sankey-diagram.html` | **必備** |
 | 4 供應鏈 | 客戶或供應商集中度 | `pie-chart` 或 `heatmap-chart` | 視情況 |
 | 4 供應鏈 | 採購承諾依到期年度的時程 | `gantt-chart` | 視情況 |
 | 5 風險矩陣 | 機率 × 衝擊矩陣 | `heatmap-chart` | 視情況 |

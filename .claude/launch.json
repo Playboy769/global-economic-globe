@@ -161,18 +161,6 @@
       "port": 8136
     },
     {
-      "name": "sankey-diagram-demo",
-      "runtimeExecutable": "python",
-      "runtimeArgs": [
-        "-m",
-        "http.server",
-        "8137",
-        "--directory",
-        "projects/sankey-diagram-demo"
-      ],
-      "port": 8137
-    },
-    {
       "name": "tsmc-analysis",
       "runtimeExecutable": "python",
       "runtimeArgs": [
