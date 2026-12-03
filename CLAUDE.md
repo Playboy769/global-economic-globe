@@ -2420,8 +2420,14 @@ AAOI/ATI/AXTI 交叉驗證）。
      > ⚠️ 這個工具早期版本是 GoJS，2026-08 前的說明都寫 GoJS，**已經不對**。目前
      > 只剩兩處殘留：匯入時仍相容 GoJS 慣用的 `key/text/from/to/width` 欄位名，以及
      > 範例資料來源的註解。上面那組 JSON schema 本身沒變，照流程操作不受影響。
-     > 另外要留意 Sankey 是這批工具裡**唯一**依賴外部 CDN 的，離線或 CDN 掛掉時
-     > 圖會是空白；下面 chart-tools 那十一種則完全零外部依賴。
+     > 另外要留意 Sankey 的 **D3 版**嵌入代碼依賴外部 CDN，離線或 CDN 掛掉時圖會是空白；
+     > 下面 chart-tools 那十一種則完全零外部依賴。
+     > **2026-12-03 起 Sankey 預設改用 Mermaid（sankey-beta）出圖**（工具列可切回「D3 編輯畫布」），
+     > 此時「產生／複製嵌入代碼」產出的是已渲染好的**靜態 SVG（零依賴）**，另有「Mermaid 原始碼＋CDN」
+     > 按鈕。側欄多一個 Mermaid 分頁，語法與節點／連結表格雙向同步。⚠️ Mermaid sankey 的 parser
+     > **不接受中文節點名**（實測直接報錯），所以中文節點在語法裡以 `N1`、`N2`… 代號表示，對照與顏色記在
+     > `%% ct-nodes` 註解，渲染後依節點順序換回原文並上色（Mermaid sankey 本身也沒有逐節點顏色設定）。
+     > 這一頁的 mermaid.js 走 CDN（跟它原本的 D3 一樣），不是 chart-tools 的 vendored 版本。
 5. **風險矩陣**（收尾必備）— 高/中/低色彩徽章＋論證段落；至少一條是**獨創前瞻風險**
    （從分散答覆拼湊出的時間點/條款重疊，非管理層直接承認）；納入 Form 4 內部人
    交易訊號（若有）。
@@ -2558,6 +2564,37 @@ SVG 沒有這層保護，元素排太密、標籤字數估太窄都會讓相鄰�
 
 ⚠️ 圖本身**不取代**「每表必註記」規則：每張圖旁邊仍要有一條 ⚑ 人工解讀，並註明
 數字出處（哪份 filing 哪個 Item）。
+
+#### Mermaid 引擎（2026-12-03 起，預設）
+
+`line`／`bar`／`gantt`／`pie`／`scatter`／`radar`／`chain-diagram` 七個工具左側多了「繪圖引擎」
+（Mermaid／原生 SVG）與「Mermaid 語法」框，**預設 Mermaid**，選擇依工具存在 localStorage
+（`chart-tools:engine:<kind>`）。`waterfall`／`heatmap`／`area`／`box-plot` Mermaid 沒有對應圖型，維持原生。
+
+- **架構**：`_mermaid.js`（`CTM`：引擎切換、語法框、渲染、兩種輸出、YAML frontmatter）＋
+  `mmd/<kind>.js`（各工具的 `toMermaid`／`fromMermaid`／`check`／`warn`；`bar` 與 `line` 共用 `mmd/xy.js`）＋
+  `vendor/mermaid.min.js`（**11.17.2 放在 repo 本地**，離線可用；升級時換檔並改 `_mermaid.js` 的 `VERSION`，
+  CDN 版嵌入代碼的網址跟著它走）。工具頁本身只動了五處：載入 script、`render()` 結尾 `MM.refresh()`、
+  `writeOutput()` 開頭交給 `MM.writeOutput()`、PNG 匯出改用 `MM.exportTarget()`、檔尾 `CTM.attach()`。
+- **雙向同步**：改表單重寫語法框；直接改語法框（停 0.45 秒）會解析回填表單。表單有、Mermaid 沒有的欄位
+  （單位、圖說、甜甜圈比例、原始座標範圍…）存在 `%% ct-<key>: {json}` 註解裡，Mermaid 會忽略、回填時取回，
+  所以來回轉換不掉資料（七個工具實測原樣回填後語法逐字不變）。
+- **兩種輸出**：「Mermaid 靜態 SVG」＝已渲染好的 SVG（零 script、零外部連線，跟原生靜態版同一條規則，**報告預設用這個**）；
+  「Mermaid 原始碼＋CDN」＝原始碼＋jsdelivr 的 mermaid，開啟時當場渲染（`mermaid.render` 在 body 上量字，
+  貼在 `display:none` 分頁裡也畫得出來），之後好改但**離線或 CDN 掛掉會空白**，要列印就用靜態版。
+  寬度超過 1,100px 的圖（關係圖常見）兩種輸出都會保底縮放 60%、外層改橫向捲動，不硬縮到字看不見。
+- **Mermaid 表達不了時自動改用原生並在引擎區塊說明原因**（偏好保留，設定改回就切回 Mermaid）：
+  長條圖**多系列**（xychart 的多組 bar 會疊在同一位置互相遮住，不會並排或堆疊——實測）、折線圖有**右軸系列**
+  或**缺值**（無法斷線）、雷達少於 3 個維度。只會打折扣但仍可畫的情況（甜甜圈、參考線兩側比例尺不同、
+  各維度正規化換算成 0–100 等）顯示橘色警告，照畫。
+- **各圖的轉換重點**：pie 一律由大到小畫，`pieN` 顏色依名次給；gantt 的 `2026-Q3` 寫法換成期間首日、
+  原始寫法存在 `%% ct-dates`，逐項顏色靠 `themeCSS` 的 `[id$="-ctN"]`（Mermaid 會把 rect id 寫成
+  「svg id-任務 id」）；scatter 換成 quadrantChart，座標以參考線為中點分兩段線性映射到 0–1，象限歸屬跟原生一致但
+  軸上沒有刻度；chain-diagram 換成 `flowchart LR`（每層一欄——原生是由上到下，但 subgraph 有連結跨出去時
+  Mermaid 會忽略裡面的 `direction`，由上到下排會攤成 2,000px 寬的一長排），分支用 `style`／`linkStyle` 上色，
+  虛線分支用 `-.->`，圖例畫成最下面一列方框。
+- ⚠️ **關係圖圖例不要用膠囊形 `(["…"])` 節點**：Mermaid 會把它畫成數萬個座標的路徑，單張 SVG 從 40 KB 暴增到 177 KB。
+  另外渲染結果的幾何屬性一律把小數收到 2 位（`slim()`），否則座標動輒 13 位小數。
 
 ### 分析手法要求
 
