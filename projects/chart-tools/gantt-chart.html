@@ -130,6 +130,9 @@
 <div class="toast" id="toast"></div>
 
 <script src="_shared.js"></script>
+<script src="vendor/mermaid.min.js"></script>
+<script src="_mermaid.js"></script>
+<script src="mmd/gantt.js"></script>
 <script>
 (function () {
   'use strict';
@@ -147,6 +150,7 @@
   };
 
   var svg = document.getElementById('chart');
+  var MM = null;   // Mermaid 引擎（_mermaid.js），在檔尾 attach
   var $ = function (id) { return document.getElementById(id); };
 
   /* ================= 日期解析 =================
@@ -489,6 +493,7 @@
     writeOutput();
     CT.saveDraft(DRAFT_KEY, state);
     if (colorPanel) colorPanel.refresh();   // colorPanel 在下方才建立，防呆
+    if (MM) MM.refresh();
   }
 
   /* ================= 輸出分頁 ================= */
@@ -500,6 +505,10 @@
   };
 
   function writeOutput() {
+    if (MM && MM.writeOutput(outMode, $('outText'), $('outHint'))) {
+      if ($('applyJson')) $('applyJson').style.display = 'none';
+      return;
+    }
     $('outHint').innerHTML = HINTS[outMode];
     $('applyJson').style.display = outMode === 'json' ? '' : 'none';
     if (outMode === 'static') $('outText').value = CT.buildStaticEmbed(svg, state.caption);
@@ -598,7 +607,7 @@
     CT.toast('已清空');
   });
   $('exportPng').addEventListener('click', function () {
-    CT.exportPng(svg, 'gantt-chart.png', function (err) { CT.toast(err || '已匯出 PNG'); });
+    CT.exportPng(MM ? MM.exportTarget() : svg, 'gantt-chart.png', function (err) { CT.toast(err || '已匯出 PNG'); });
   });
 
   /* ================= 範例 ================= */
@@ -673,6 +682,15 @@
       state.items.forEach(function (it, i) { it.color = CT.colorFor(it.name, i); });
       renderItemList(); render();
     }
+  });
+
+  /* ================= Mermaid 引擎（轉換規則在 mmd/gantt.js） ================= */
+  MM = CTM.attach({
+    kind: 'gantt', svg: svg,
+    getState: function () { return state; },
+    applyState: function (o) { state = normalize(o); syncToInputs(); renderItemList(); renderMarkerList(); render(); },
+    caption: function (st) { return st.caption; },
+    onRendered: function () { writeOutput(); }
   });
 
   var draft = CT.loadDraft(DRAFT_KEY);

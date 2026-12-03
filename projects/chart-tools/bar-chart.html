@@ -126,6 +126,9 @@
 <div class="toast" id="toast"></div>
 
 <script src="_shared.js"></script>
+<script src="vendor/mermaid.min.js"></script>
+<script src="_mermaid.js"></script>
+<script src="mmd/xy.js"></script>
 <script>
 (function () {
   'use strict';
@@ -148,6 +151,7 @@
   };
 
   var svg = document.getElementById('chart');
+  var MM = null;   // Mermaid 引擎（_mermaid.js），在檔尾 attach
   var $ = function (id) { return document.getElementById(id); };
 
   /* ================= 系列清單 ================= */
@@ -493,6 +497,7 @@
     writeOutput();
     CT.saveDraft(DRAFT_KEY, state);
     if (colorPanel) colorPanel.refresh();   // colorPanel 在下方才建立，防呆
+    if (MM) MM.refresh();
   }
 
   /* ================= 輸出分頁 ================= */
@@ -504,6 +509,10 @@
   };
 
   function writeOutput() {
+    if (MM && MM.writeOutput(outMode, $('outText'), $('outHint'))) {
+      if ($('applyJson')) $('applyJson').style.display = 'none';
+      return;
+    }
     $('outHint').innerHTML = HINTS[outMode];
     $('applyJson').style.display = outMode === 'json' ? '' : 'none';
     // caption 已經畫進 SVG 左下角（見 render()），這裡不再重複傳給共用函式，
@@ -608,7 +617,7 @@
     state.series = []; renderSeriesList(); render(); CT.toast('已清空系列');
   });
   $('exportPng').addEventListener('click', function () {
-    CT.exportPng(svg, 'bar-chart.png', function (err) { CT.toast(err || '已匯出 PNG'); });
+    CT.exportPng(MM ? MM.exportTarget() : svg, 'bar-chart.png', function (err) { CT.toast(err || '已匯出 PNG'); });
   });
 
   /* ================= 範例 =================
@@ -671,6 +680,15 @@
       state.series.forEach(function (s, i) { s.color = CT.colorFor(s.name, i); });
       renderSeriesList(); render();
     }
+  });
+
+  /* ================= Mermaid 引擎（轉換規則在 mmd/xy.js） ================= */
+  MM = CTM.attach({
+    kind: 'bar', svg: svg,
+    getState: function () { return state; },
+    applyState: function (o) { state = normalize(o); syncToInputs(); renderSeriesList(); render(); },
+    caption: function (st) { return st.caption; },
+    onRendered: function () { writeOutput(); }
   });
 
   var draft = CT.loadDraft(DRAFT_KEY);

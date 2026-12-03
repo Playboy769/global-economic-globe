@@ -121,6 +121,9 @@
 <div class="toast" id="toast"></div>
 
 <script src="_shared.js"></script>
+<script src="vendor/mermaid.min.js"></script>
+<script src="_mermaid.js"></script>
+<script src="mmd/scatter.js"></script>
 <script>
 (function () {
   'use strict';
@@ -138,6 +141,7 @@
   };
 
   var svg = document.getElementById('chart');
+  var MM = null;   // Mermaid 引擎（_mermaid.js），在檔尾 attach
   var $ = function (id) { return document.getElementById(id); };
 
   /* ================= 清單 ================= */
@@ -359,6 +363,7 @@
     writeOutput();
     CT.saveDraft(DRAFT_KEY, state);
     if (colorPanel) colorPanel.refresh();   // colorPanel 在下方才建立，防呆
+    if (MM) MM.refresh();
   }
 
   /* 把趨勢線段夾進 y 軸範圍：超出範圍的部分改用邊界反推 x，線才不會衝出繪圖區 */
@@ -393,6 +398,10 @@
   };
 
   function writeOutput() {
+    if (MM && MM.writeOutput(outMode, $('outText'), $('outHint'))) {
+      if ($('applyJson')) $('applyJson').style.display = 'none';
+      return;
+    }
     $('outHint').innerHTML = HINTS[outMode];
     $('applyJson').style.display = outMode === 'json' ? '' : 'none';
     if (outMode === 'static') $('outText').value = CT.buildStaticEmbed(svg, state.caption);
@@ -481,7 +490,7 @@
     state.points = []; renderList(); render(); CT.toast('已清空');
   });
   $('exportPng').addEventListener('click', function () {
-    CT.exportPng(svg, 'scatter-chart.png', function (err) { CT.toast(err || '已匯出 PNG'); });
+    CT.exportPng(MM ? MM.exportTarget() : svg, 'scatter-chart.png', function (err) { CT.toast(err || '已匯出 PNG'); });
   });
 
   document.addEventListener('wheel', function () {
@@ -556,6 +565,15 @@
       state.points.forEach(function (p, i) { p.color = CT.colorFor(p.name, i); });
       renderList(); render();
     }
+  });
+
+  /* ================= Mermaid 引擎（轉換規則在 mmd/scatter.js） ================= */
+  MM = CTM.attach({
+    kind: 'scatter', svg: svg,
+    getState: function () { return state; },
+    applyState: function (o) { state = normalize(o); syncToInputs(); renderList(); render(); },
+    caption: function (st) { return st.caption; },
+    onRendered: function () { writeOutput(); }
   });
 
   var draft = CT.loadDraft(DRAFT_KEY);

@@ -113,6 +113,9 @@
 <div class="toast" id="toast"></div>
 
 <script src="_shared.js"></script>
+<script src="vendor/mermaid.min.js"></script>
+<script src="_mermaid.js"></script>
+<script src="mmd/xy.js"></script>
 <script>
 (function () {
   'use strict';
@@ -134,6 +137,7 @@
   };
 
   var svg = document.getElementById('chart');
+  var MM = null;   // Mermaid 引擎（_mermaid.js），在檔尾 attach
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------------- 讀取控制項 → state ---------------- */
@@ -489,6 +493,7 @@
     CT.saveDraft(DRAFT_KEY, state);
     // colorPanel 在下方才建立；render 可能先被呼叫到，所以要防呆
     if (colorPanel) colorPanel.refresh();
+    if (MM) MM.refresh();
   }
 
   /* ---------------- 輸出分頁 ---------------- */
@@ -500,6 +505,10 @@
   };
 
   function writeOutput() {
+    if (MM && MM.writeOutput(outMode, $('outText'), $('outHint'))) {
+      if ($('applyJson')) $('applyJson').style.display = 'none';
+      return;
+    }
     $('outHint').innerHTML = HINTS[outMode];
     $('applyJson').style.display = outMode === 'json' ? '' : 'none';
     if (outMode === 'static') {
@@ -591,7 +600,7 @@
   });
 
   $('exportPng').addEventListener('click', function () {
-    CT.exportPng(svg, 'line-chart.png', function (err) { CT.toast(err || '已匯出 PNG'); });
+    CT.exportPng(MM ? MM.exportTarget() : svg, 'line-chart.png', function (err) { CT.toast(err || '已匯出 PNG'); });
   });
 
   /* 數字輸入框在頁面捲動時會被滾輪改到值，先失焦擋掉 */
@@ -667,6 +676,15 @@
   });
 
   /* ---------------- 啟動 ---------------- */
+  /* ================= Mermaid 引擎（轉換規則在 mmd/xy.js） ================= */
+  MM = CTM.attach({
+    kind: 'line', svg: svg,
+    getState: function () { return state; },
+    applyState: function (o) { state = normalize(o); syncToInputs(); renderSeriesList(); render(); },
+    caption: function (st) { return st.caption; },
+    onRendered: function () { writeOutput(); }
+  });
+
   var draft = CT.loadDraft(DRAFT_KEY);
   if (draft && Array.isArray(draft.series) && draft.series.length) {
     state = normalize(draft);

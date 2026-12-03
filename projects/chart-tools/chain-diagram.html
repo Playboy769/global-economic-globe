@@ -103,6 +103,9 @@
 <div class="toast" id="toast"></div>
 
 <script src="_shared.js"></script>
+<script src="vendor/mermaid.min.js"></script>
+<script src="_mermaid.js"></script>
+<script src="mmd/chain.js"></script>
 <script>
 (function () {
   'use strict';
@@ -412,6 +415,7 @@
 
   /* ================= 繪圖 ================= */
   var svg = $('chart');
+  var MM = null;   // Mermaid 引擎（_mermaid.js），在檔尾 attach
 
   function drawArrowDefs(used) {
     var defs = el('defs', {});
@@ -583,6 +587,7 @@
 
     writeOutput();
     CT.saveDraft(DRAFT_KEY, rawFromState());
+    if (MM) MM.refresh();
   }
 
   /* ================= JSON 面板 ================= */
@@ -659,6 +664,7 @@
     interactive: '同一張 SVG ＋ 一段只做 hover 提示的 vanilla script，一樣零外部依賴。滑到節點或連結上會顯示完整說明文字（標籤太長被截斷時特別有用）。'
   };
   function writeOutput() {
+    if (MM && MM.writeOutput(outMode, $('outText'), $('outHint'))) return;
     $('outHint').innerHTML = HINTS[outMode];
     if (!state || !state.nodes.length) { $('outText').value = ''; return; }
     if (outMode === 'static') $('outText').value = CT.buildStaticEmbed(svg, state.caption);
@@ -676,7 +682,7 @@
     CT.copyText($('outText').value, function (ok) { CT.toast(ok ? '已複製到剪貼簿' : '複製失敗，請手動選取'); });
   });
   $('exportPng').addEventListener('click', function () {
-    CT.exportPng(svg, 'chain-diagram.png', function (err) { CT.toast(err || '已匯出 PNG'); });
+    CT.exportPng(MM ? MM.exportTarget() : svg, 'chain-diagram.png', function (err) { CT.toast(err || '已匯出 PNG'); });
   });
   $('clearBtn').addEventListener('click', function () {
     $('jsonText').value = JSON.stringify({
@@ -734,6 +740,15 @@
     applyJsonText();
   }
   $('seedBtn').addEventListener('click', function () { seed(); CT.toast('已載入範例'); });
+
+  /* ================= Mermaid 引擎（轉換規則在 mmd/chain.js） ================= */
+  MM = CTM.attach({
+    kind: 'chain', svg: svg,
+    getState: function () { return state; },
+    applyState: function (o) { $('jsonText').value = JSON.stringify(o, null, 2); applyJsonText(); },
+    caption: function (st) { return st ? st.caption : ''; },
+    onRendered: function () { writeOutput(); }
+  });
 
   /* ================= 啟動 ================= */
   var draft = CT.loadDraft(DRAFT_KEY);
