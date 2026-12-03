@@ -225,7 +225,7 @@ folder 一律 `globe-invest/app/<x>/index.html`。本地整站 `globe-invest-app
 | 股票分析器 | `projects/stock-analyzer/` | — |
 | 科技估值篩選 | `projects/tech-value-screener/` | — |
 | 食物熱量查詢 | `projects/food-calorie-lookup/` | `food-calorie-lookup` :8131 |
-| **報告用圖表產生器**（折線／長條／甘特／圓餅／瀑布／散點／熱力圖／分層關係／堆疊面積／雷達／箱型）| `projects/chart-tools/` | `chart-tools` :8158 |
+| **報告用圖表產生器**（折線／長條／甘特／圓餅／瀑布／散點／熱力圖／分層關係／堆疊面積／雷達／箱型）| `chart-tools/`（**2026-12-03 起是自己的巢狀 repo** `Playboy769/chart-tools`，私有；主 repo 以 `.gitignore` 排除，改動在它自己的 repo commit／push）| `chart-tools` :8158 |
 | 象限圖產生器（2×2 散點）| `projects/quadrant-chart-demo/`（單一 `index.html`）| `quadrant-chart-demo` :8160 |
 | Earnings 分析（範本源 JNJ，見下方框架章節）| `research/<ticker>-analysis-*/`；各 ticker 一資料夾 | panw :8133 / sumco :8134 / dell :8135 / tsmc :8138 / ms :8139 / lrcx :8140 |
 | SEC 抓取工具（VBA）| `SEC-Filing-Fetcher/`（`.bas`+`.xlsm`）| — |
@@ -2211,8 +2211,10 @@ both repos.
 ## Directory map
 
 - `app/` — dev-source for the four "outside framework" apps (see table above)
-- `globe-invest/`, `my-slide/`, `structural_holes/`, `sector-rotation-system/`, `twchips-report/`
-  — **separate git repos**, nested here for convenience. Never `git add` their contents into
+- `globe-invest/`, `my-slide/`, `structural_holes/`, `sector-rotation-system/`, `twchips-report/`,
+  `chart-tools/` — **separate git repos**, nested here for convenience. (`chart-tools/` was
+  split out of `projects/chart-tools/` on 2026-12-03 with `git subtree split`, history kept;
+  remote `Playboy769/chart-tools` (private), local only — no deployment; listed in `.gitignore`.) Never `git add` their contents into
   this repo; they manage their own history.
 - `twchips/` — **not this repo's or the user's project**: a read-only local reference clone of
   the third-party library [catcat222222/twchips](https://github.com/catcat222222/twchips) that
@@ -2470,7 +2472,7 @@ SVG 沒有這層保護，元素排太密、標籤字數估太窄都會讓相鄰�
 
 ### 圖表配置（6 個 tab 全適用，2026-08-09 起；2026-09-30 由 10 tab 縮減）
 
-**這些圖一律用 `projects/chart-tools/` 的產生器做，不要手刻 SVG 或 CSS 長條。**
+**這些圖一律用 `chart-tools/`（獨立 repo，見功能位置對照表第 8 節）的產生器做，不要手刻 SVG 或 CSS 長條。**
 （本地 `chart-tools` :8158，入口頁列出全部十一種。手刻是這條偏好長期沒被落實的原因——
 製表當下 46 篇報告裡只有 3 篇真的畫了折線圖。）
 
