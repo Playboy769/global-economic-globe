@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>事件連結本</title>
+<style>
+/* ── 視覺系統 ──────────────────────────────────────────────────────────────
+   主色：墨（--ink）。強調色：朱（--accent），只用在「今天」「逾期」「不符合」與主要動作。
+   其餘一律中性灰。字體兩種：標題與數字用襯線（--serif），內文用無襯線（--sans）。
+   不用卡片、圓角、陰影、膠囊標籤；層級只靠字級、留白、對齊與細分隔線。
+   基線網格 8px。 */
+:root{
+  --ink:#141414; --ink2:#4a4a47; --mute:#8a8a85; --line:#d9d8d3; --hair:#ebeae6; --paper:#fff;
+  --accent:#b8321a;
+  --serif:"Noto Serif TC","Songti TC","Source Han Serif TC","PMingLiU",serif;
+  --sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC",system-ui,sans-serif;
+  --rail:232px; --drawer:440px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--paper);color:var(--ink);font:14px/24px var(--sans);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;padding:0}
+a{color:inherit}
+.num{font-family:var(--serif);font-variant-numeric:tabular-nums lining-nums}
+
+/* ── 骨架：左側刊頭欄＋主欄（不對稱） ── */
+.app{display:grid;grid-template-columns:var(--rail) 1fr;min-height:100vh}
+.rail{border-right:1px solid var(--line);padding:40px 24px 32px 32px;display:flex;flex-direction:column;gap:40px;position:sticky;top:0;height:100vh}
+.mast h1{font:600 30px/40px var(--serif);letter-spacing:.02em}
+.mast p{color:var(--mute);font-size:12px;line-height:16px;margin-top:8px}
+.nav{display:flex;flex-direction:column}
+.nav button{display:grid;grid-template-columns:28px 1fr;text-align:left;padding:8px 0;color:var(--ink2);border-top:1px solid var(--hair)}
+.nav button:last-child{border-bottom:1px solid var(--hair)}
+.nav button .n{font:12px/24px var(--serif);color:var(--mute)}
+.nav button[aria-current=page]{color:var(--ink);font-weight:600}
+.nav button[aria-current=page] .n{color:var(--ink)}
+.add{font:600 15px/24px var(--sans);color:var(--accent);text-align:left}
+.add kbd{font:12px var(--sans);color:var(--mute);margin-left:8px}
+.railfoot{margin-top:auto;display:flex;flex-direction:column;gap:4px;font-size:12px;line-height:20px;color:var(--mute)}
+.railfoot button,.railfoot a{text-align:left;text-decoration:none;color:var(--mute)}
+.railfoot button:hover,.railfoot a:hover{color:var(--ink)}
+
+main{min-width:0;padding:40px 48px 80px 56px}
+.head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:24px;padding-bottom:16px;border-bottom:1px solid var(--ink)}
+.head h2{font:500 56px/64px var(--serif);letter-spacing:-.01em}
+.head .meta{text-align:right;color:var(--ink2);font-size:13px;line-height:20px;padding-bottom:8px}
+.head .meta b{font:600 20px/24px var(--serif);color:var(--ink)}
+.head .meta .late b{color:var(--accent)}
+.tools{display:flex;flex-wrap:wrap;gap:8px 32px;align-items:baseline;padding:16px 0 24px;font-size:13px;color:var(--ink2)}
+.tools .lab{color:var(--mute);margin-right:8px}
+.seg button{margin-right:12px;color:var(--mute)}
+.seg button[aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:1px}
+.tools select{border:0;border-bottom:1px solid var(--line);background:none;padding:0 4px 2px 0}
+.tools label{display:inline-flex;gap:6px;align-items:baseline;cursor:pointer}
+.tools input[type=checkbox]{accent-color:var(--ink)}
+.empty{padding:64px 0;color:var(--mute);max-width:420px}
+.empty b{display:block;font:500 24px/32px var(--serif);color:var(--ink);margin-bottom:8px}
+
+/* ── 時間軸（甘特） ── */
+.gantt{position:relative;overflow-x:auto;overflow-y:visible;border-top:1px solid var(--hair)}
+.gin{position:relative}
+.grow{display:flex;height:48px;border-bottom:1px solid var(--hair)}
+.grow.ghead{height:48px;border-bottom:1px solid var(--line)}
+.grow.ggroup{height:40px;border-bottom:1px solid var(--line)}
+.glabel{position:sticky;left:0;z-index:3;background:var(--paper);flex:0 0 280px;width:280px;padding:4px 16px 4px 0;border-right:1px solid var(--line);overflow:hidden;cursor:pointer}
+.glabel .t{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:20px}
+.glabel .s{display:block;font-size:12px;line-height:20px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.glabel .s .late{color:var(--accent)}
+.ggroup .glabel{font:600 15px/32px var(--serif);cursor:default}
+.ggroup .glabel span{font:12px var(--sans);color:var(--mute);margin-left:8px}
+.ghead .glabel{font-size:12px;color:var(--mute);line-height:40px;cursor:default}
+.gtrack{position:relative;flex:0 0 auto}
+.gmonth{position:absolute;top:2px;font:600 13px/20px var(--serif);white-space:nowrap;padding-left:4px;border-left:1px solid var(--line)}
+.gday{position:absolute;top:24px;font-size:11px;line-height:20px;color:var(--mute);transform:translateX(-50%)}
+.gweekend{position:absolute;top:0;bottom:0;background:#f7f6f3}
+.bar{position:absolute;top:14px;height:20px;cursor:grab;touch-action:none}
+.bar.s0{background:var(--ink)}
+.bar.s1{background:var(--paper);border:1.5px solid var(--ink)}
+.bar.s2{background:var(--line)}
+.bar.point{width:2px!important;background:var(--ink)}
+.bar .h{position:absolute;top:0;bottom:0;width:8px;cursor:ew-resize}
+.bar .h.l{left:-4px}.bar .h.r{right:-4px}
+.bar.drag{opacity:.6}
+.blab{position:absolute;top:14px;font-size:12px;line-height:20px;white-space:nowrap;color:var(--ink2);pointer-events:none;padding-left:8px}
+.blab.late{color:var(--accent)}
+.today{position:absolute;top:0;bottom:0;width:0;border-left:1px solid var(--accent);z-index:2;pointer-events:none}
+.todaylab{position:absolute;top:2px;font:600 11px/16px var(--sans);color:var(--accent);background:var(--paper);padding:0 4px;transform:translateX(-50%);z-index:4}
+.arrows{position:absolute;left:0;top:0;pointer-events:none;z-index:1}
+.legend{display:flex;flex-wrap:wrap;gap:4px 24px;font-size:12px;color:var(--mute);padding-top:16px}
+.legend span{white-space:nowrap}
+.legend i{display:inline-block;width:20px;height:10px;margin-right:8px;vertical-align:-1px}
+
+/* ── 狀態（看板，純文字欄） ── */
+.board{display:grid;grid-template-columns:1.35fr 1fr .8fr;border-top:1px solid var(--hair)}
+.col{padding:24px 24px 48px 0;min-height:320px}
+.col+.col{border-left:1px solid var(--line);padding-left:24px}
+.col.over{background:#f7f6f3}
+.colh{display:flex;align-items:baseline;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid var(--ink)}
+.colh h3{font:500 20px/32px var(--serif)}
+.colh .num{font-size:40px;line-height:48px}
+.item{display:block;width:100%;text-align:left;padding:12px 0 14px;border-bottom:1px solid var(--hair);cursor:grab}
+.item .t{display:block;font-weight:500}
+.item .s{display:block;font-size:12px;line-height:20px;color:var(--mute)}
+.item .s .late{color:var(--accent)}
+
+/* ── 行事曆 ── */
+.cal{display:grid;grid-template-columns:repeat(7,1fr);border-top:1px solid var(--ink)}
+.cal .dow{font-size:12px;color:var(--mute);padding:8px 8px 8px 0;border-bottom:1px solid var(--line)}
+.cal .cell{min-height:112px;padding:8px 8px 8px 0;border-bottom:1px solid var(--hair)}
+.cal .cell+.cell{}
+.cal .cell .d{font:14px/24px var(--serif);color:var(--ink2)}
+.cal .cell.out .d{color:var(--line)}
+.cal .cell.now .d{color:var(--accent);font-weight:600}
+.cal .ev{display:block;width:100%;text-align:left;font-size:12px;line-height:18px;padding:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal .ev.s2{color:var(--mute);text-decoration:line-through}
+.cal .ev.late{color:var(--accent)}
+
+/* ── 回顧 ── */
+.review{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:0 64px;padding-top:8px}
+.sect{padding-top:24px}
+.sect h3{font:500 24px/32px var(--serif);padding-bottom:8px;border-bottom:1px solid var(--ink);display:flex;justify-content:space-between;align-items:baseline}
+.sect h3 .num{font-size:40px;line-height:40px}
+.sect h3 .num.late{color:var(--accent)}
+.sect p.note{color:var(--mute);font-size:12px;line-height:20px;padding-top:8px}
+.rows .r{display:grid;grid-template-columns:minmax(0,1fr) 96px 88px;gap:16px;align-items:baseline;width:100%;text-align:left;padding:10px 0;border-bottom:1px solid var(--hair)}
+.rows .r .s{font-size:12px;color:var(--mute)}
+.rows .r .late{color:var(--accent)}
+.stack{display:flex;height:12px;margin:24px 0 8px}
+.stack span{display:block;height:100%}
+.keys{display:flex;flex-direction:column;font-size:13px}
+.keys div{display:grid;grid-template-columns:16px 1fr auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--hair)}
+.keys i{width:10px;height:10px;display:block}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{font-weight:400;color:var(--mute);font-size:12px;text-align:left;padding:8px 8px 8px 0;border-bottom:1px solid var(--line)}
+.tbl td{padding:10px 8px 10px 0;border-bottom:1px solid var(--hair);vertical-align:baseline}
+.tbl td.r,.tbl th.r{text-align:right}
+.tbl tr.click{cursor:pointer}
+.tbl tr.click:hover td{background:#f7f6f3}
+.meter{display:inline-block;height:6px;background:var(--ink);vertical-align:middle}
+
+/* ── 公司／論點詳細 ── */
+.back{font-size:13px;color:var(--mute);margin:16px 0 0}
+.detail{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:0 64px;padding-top:24px}
+.facts{font-size:13px}
+.facts div{display:grid;grid-template-columns:72px 1fr;padding:8px 0;border-bottom:1px solid var(--hair)}
+.facts dt{color:var(--mute)}
+.prose{white-space:pre-wrap;color:var(--ink2);padding-top:16px}
+.linkbtn{font-size:13px;color:var(--ink2);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line)}
+
+/* ── 編輯抽屜（右側欄，細線分隔，無陰影） ── */
+.drawer{position:fixed;top:0;right:0;bottom:0;width:var(--drawer);background:var(--paper);border-left:1px solid var(--ink);z-index:20;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .18s ease}
+.drawer.open{transform:none}
+.dhead{display:flex;justify-content:space-between;align-items:baseline;padding:32px 32px 16px;border-bottom:1px solid var(--line)}
+.dhead h3{font:500 24px/32px var(--serif)}
+.dbody{flex:1;overflow-y:auto;padding:8px 32px 32px}
+.f{display:block;padding:12px 0 0}
+.f > span{display:block;font-size:12px;line-height:20px;color:var(--mute)}
+.f input[type=text],.f input[type=url],.f input[type=date],.f select,.f textarea{width:100%;border:0;border-bottom:1px solid var(--line);padding:4px 0;background:none;border-radius:0;outline:none}
+.f input:focus,.f select:focus,.f textarea:focus{border-bottom-color:var(--ink)}
+.f textarea{min-height:200px;line-height:22px;resize:vertical;border:1px solid var(--line);padding:8px;margin-top:4px}
+.f.big input{font:500 20px/32px var(--serif)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}
+.quick{font-size:12px;color:var(--mute);padding-top:4px}
+.quick button{color:var(--ink2);margin-right:12px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
+.rel{padding-top:4px;font-size:13px}
+.rel .chosen{display:flex;flex-wrap:wrap;gap:2px 16px}
+.rel .chosen span{white-space:nowrap}
+.rel .chosen button{color:var(--mute);margin-left:4px}
+.rel input{width:100%;border:0;border-bottom:1px solid var(--line);padding:4px 0;outline:none;font-size:13px}
+.sugg{border-bottom:1px solid var(--line)}
+.sugg button{display:block;width:100%;text-align:left;font-size:13px;padding:4px 0;color:var(--ink2)}
+.sugg button:hover,.sugg button.on{color:var(--ink);text-decoration:underline}
+.dfoot{display:flex;justify-content:space-between;align-items:center;padding:16px 32px;border-top:1px solid var(--line)}
+.primary{font-weight:600;color:var(--paper);background:var(--ink);padding:8px 24px}
+.danger{color:var(--accent);font-size:13px}
+.err{color:var(--accent);font-size:12px;padding-top:8px;min-height:20px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);font-size:13px;padding:8px 16px;z-index:30;display:none}
+
+@media (max-width:860px){
+  :root{--drawer:100vw}
+  .app{grid-template-columns:1fr}
+  .rail{position:static;height:auto;border-right:0;border-bottom:1px solid var(--ink);padding:20px 20px 12px;gap:12px}
+  .mast h1{font-size:24px;line-height:32px}.mast p{display:none}
+  .nav{flex-direction:row;overflow-x:auto;gap:16px}
+  .nav button{border:0!important;display:block;white-space:nowrap;padding:4px 0}
+  .nav button .n{display:none}
+  .railfoot{flex-direction:row;gap:16px;margin-top:0}
+  main{padding:20px 20px 64px}
+  .head h2{font-size:36px;line-height:44px}
+  .glabel{flex-basis:150px;width:150px}
+  .board,.review,.detail{grid-template-columns:1fr}
+  .col+.col{border-left:0;padding-left:0}
+  .cal .cell{min-height:72px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="rail">
+    <div class="mast">
+      <h1>事件連結本</h1>
+      <p>現在看到的消息，等資料公布再驗證。</p>
+    </div>
+    <button class="add" id="addBtn">＋ 新事件<kbd>N</kbd></button>
+    <nav class="nav" id="nav"></nav>
+    <div class="railfoot">
+      <a href="/api/export">匯出 JSON</a>
+      <button id="importBtn">匯入 JSON</button>
+      <a href="/auth/logout">登出</a>
+      <input type="file" id="importFile" accept="application/json" hidden>
+    </div>
+  </aside>
+  <main id="main"></main>
+</div>
+
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="dhead"><h3 id="dTitle"></h3><button id="dClose" aria-label="關閉">關閉 Esc</button></div>
+  <form class="dbody" id="dForm" autocomplete="off"></form>
+  <div class="dfoot"><button class="danger" id="dDelete">刪除</button><div><span class="err" id="dErr"></span> <button class="primary" id="dSave">儲存</button></div></div>
+</aside>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+// ── 狀態 ──
+const VIEWS = [
+  ['timeline', '時間軸'], ['board', '狀態'], ['calendar', '行事曆'],
+  ['review', '回顧'], ['companies', '公司'], ['theses', '論點'],
+];
+let DB = { companies: [], theses: [], events: [], enums: {}, templates: {} };
+const ui = JSON.parse(localStorage.getItem('elb_ui') || '{}');
+ui.zoom = ui.zoom || 'month'; ui.showClosed = !!ui.showClosed; ui.group = !!ui.group;
+ui.company = ui.company || ''; ui.thesis = ui.thesis || '';
+function saveUi() { localStorage.setItem('elb_ui', JSON.stringify({ zoom: ui.zoom, showClosed: ui.showClosed, group: ui.group, company: ui.company, thesis: ui.thesis })); }
+let calMonth = null;
+
+// ── 小工具 ──
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+function todayStr() { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+const dn = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 864e5;
+const ds = n => { const d = new Date(n * 864e5); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()); };
+const md = s => s ? (+s.slice(5, 7)) + '/' + (+s.slice(8, 10)) : '';
+const byId = (list, id) => list.find(x => x.id === id);
+function companyNames(e) { return e.company_ids.map(id => (byId(DB.companies, id) || {}).name).filter(Boolean).join('、'); }
+function due(e) {
+  // 距公布：回傳 { text, late }；結案或沒有公布日回 null
+  if (e.status === '已結案' || !e.release_date) return null;
+  const d = dn(e.release_date) - dn(todayStr());
+  if (d > 0) return { text: '還有 ' + d + ' 天', late: false };
+  if (d === 0) return { text: '今天公布', late: true };
+  return { text: '已過 ' + (-d) + ' 天', late: true };
+}
+function dueHtml(e) { const d = due(e); return d ? '<span class="' + (d.late ? 'late' : '') + '">' + d.text + '</span>' : ''; }
+function sub(e) {
+  return [companyNames(e) || '未指定公司', e.type, e.release_date ? '公布 ' + md(e.release_date) : '', dueHtml(e)]
+    .filter(Boolean).map((x, i) => i === 3 ? x : esc(x)).join(' · ');
+}
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 2400); }
+
+async function api(method, url, body) {
+  const r = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
+  if (r.status === 401) { location.reload(); throw new Error('需要重新登入'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+async function load() { DB = await api('GET', '/api/all'); render(); }
+
+function filtered() {
+  return DB.events.filter(e =>
+    (!ui.company || e.company_ids.includes(ui.company)) &&
+    (!ui.thesis || e.thesis_ids.includes(ui.thesis)));
+}
+
+// ── 路由 ──
+function route() { const h = location.hash.slice(1).split('/'); return { view: VIEWS.some(v => v[0] === h[0]) ? h[0] : 'timeline', id: h[1] || '' }; }
+window.addEventListener('hashchange', render);
+
+function renderNav() {
+  const cur = route().view;
+  $('#nav').innerHTML = VIEWS.map((v, i) => '<button data-v="' + v[0] + '"' + (v[0] === cur ? ' aria-current="page"' : '') + '><span class="n">0' + (i + 1) + '</span>' + v[1] + '</button>').join('');
+}
+$('#nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) location.hash = b.dataset.v; });
+
+function headHtml(title) {
+  const open = DB.events.filter(e => e.status !== '已結案');
+  const late = open.filter(e => e.release_date && dn(e.release_date) <= dn(todayStr()));
+  return '<div class="head"><h2>' + esc(title) + '</h2><div class="meta"><div><b class="num">' + open.length + '</b> 件進行中</div>'
+    + '<div class="late"><b class="num">' + late.length + '</b> 件該回來看</div></div></div>';
+}
+function filterTools() {
+  const co = '<label><span class="lab">公司</span><select data-f="company"><option value="">全部</option>' + DB.companies.map(c => '<option value="' + c.id + '"' + (c.id === ui.company ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></label>';
+  const th = '<label><span class="lab">論點</span><select data-f="thesis"><option value="">全部</option>' + DB.theses.map(t => '<option value="' + t.id + '"' + (t.id === ui.thesis ? ' selected' : '') + '>' + esc(t.title) + '</option>').join('') + '</select></label>';
+  return co + th;
+}
+
+function render() {
+  renderNav();
+  const r = route();
+  const m = $('#main');
+  const fn = { timeline: viewTimeline, board: viewBoard, calendar: viewCalendar, review: viewReview, companies: viewCompanies, theses: viewTheses }[r.view];
+  m.innerHTML = '';
+  fn(m, r.id);
+  m.querySelectorAll('select[data-f]').forEach(s => s.addEventListener('change', () => { ui[s.dataset.f] = s.value; saveUi(); render(); }));
+}
+
+// ── 01 時間軸 ──
+const ZOOM = { week: 32, month: 10, quarter: 4 };
+const ROW = 48;
+function viewTimeline(m) {
+  const evs = filtered().filter(e => ui.showClosed || e.status !== '已結案');
+  m.innerHTML = headHtml('時間軸')
+    + '<div class="tools"><span class="seg"><span class="lab">刻度</span>'
+    + [['week', '週'], ['month', '月'], ['quarter', '季']].map(z => '<button data-z="' + z[0] + '" aria-pressed="' + (ui.zoom === z[0]) + '">' + z[1] + '</button>').join('') + '</span>'
+    + '<label><input type="checkbox" id="tClosed"' + (ui.showClosed ? ' checked' : '') + '>顯示已結案</label>'
+    + '<label><input type="checkbox" id="tGroup"' + (ui.group ? ' checked' : '') + '>依公司分組</label>'
+    + filterTools() + '</div>';
+  m.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { ui.zoom = b.dataset.z; saveUi(); render(); });
+  $('#tClosed').onchange = e => { ui.showClosed = e.target.checked; saveUi(); render(); };
+  $('#tGroup').onchange = e => { ui.group = e.target.checked; saveUi(); render(); };
+
+  if (!evs.length) { m.insertAdjacentHTML('beforeend', '<div class="empty"><b>目前沒有進行中的事件</b>按左側「＋ 新事件」或鍵盤 N 記下第一則消息。</div>'); return; }
+
+  const px = ZOOM[ui.zoom];
+  const today = dn(todayStr());
+  let lo = today - 14, hi = today + 45;
+  for (const e of evs) for (const k of ['event_date', 'release_date']) if (e[k]) { lo = Math.min(lo, dn(e[k]) - 7); hi = Math.max(hi, dn(e[k]) + 21); }
+  const days = hi - lo + 1, W = days * px;
+  const X = d => (d - lo) * px;
+
+  // 列：可依公司分組（同一事件連到兩家公司會在兩組各出現一次）
+  const rows = [];
+  const sortKey = e => e.release_date || e.event_date || '9999';
+  if (ui.group) {
+    const groups = new Map();
+    for (const e of evs) { const ks = e.company_ids.length ? e.company_ids : ['']; for (const k of ks) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); } }
+    const keys = [...groups.keys()].sort((a, b) => (a ? (byId(DB.companies, a) || {}).name || '' : '￿').localeCompare(b ? (byId(DB.companies, b) || {}).name || '' : '￿', 'zh-Hant'));
+    for (const k of keys) {
+      rows.push({ group: k ? (byId(DB.companies, k) || {}).name : '未指定公司', n: groups.get(k).length });
+      for (const e of groups.get(k).sort((a, b) => sortKey(a).localeCompare(sortKey(b)))) rows.push({ e });
+    }
+  } else for (const e of [...evs].sort((a, b) => sortKey(a).localeCompare(sortKey(b)))) rows.push({ e });
+
+  // 刻度
+  let head = '';
+  for (let d = lo; d <= hi; d++) {
+    const s = ds(d), dow = new Date(d * 864e5).getUTCDay();
+    if (s.slice(8) === '01' || d === lo) head += '<span class="gmonth" style="left:' + X(d) + 'px">' + (+s.slice(5, 7)) + ' 月' + (s.slice(5, 7) === '01' || d === lo ? ' ' + s.slice(0, 4) : '') + '</span>';
+    if (ui.zoom === 'week' || (ui.zoom === 'month' && dow === 1)) head += '<span class="gday num" style="left:' + (X(d) + px / 2) + 'px">' + (+s.slice(8)) + '</span>';
+  }
+  let shade = '';
+  if (ui.zoom !== 'quarter') for (let d = lo; d <= hi; d++) { const dow = new Date(d * 864e5).getUTCDay(); if (dow === 0 || dow === 6) shade += '<span class="gweekend" style="left:' + X(d) + 'px;width:' + px + 'px"></span>'; }
+
+  let html = '<div class="gantt" id="gantt"><div class="gin" style="width:' + (280 + W) + 'px">'
+    + '<div class="grow ghead"><div class="glabel">事件</div><div class="gtrack" style="width:' + W + 'px">' + head
+    + '<span class="todaylab" style="left:' + (X(today) + px / 2) + 'px">今天 ' + md(todayStr()) + '</span></div></div>';
+  const ypos = {};
+  let top = 48; // 每列的上緣位置（分組列 40px、事件列 48px），給箭頭用
+  rows.forEach((r) => {
+    const i = top; top += r.group != null ? 40 : ROW;
+    if (r.group != null) { html += '<div class="grow ggroup"><div class="glabel">' + esc(r.group) + '<span>' + r.n + ' 件</span></div><div class="gtrack" style="width:' + W + 'px"></div></div>'; return; }
+    const e = r.e;
+    const s = e.event_date ? dn(e.event_date) : (e.release_date ? dn(e.release_date) : null);
+    const f = e.release_date ? dn(e.release_date) : s;
+    let bar = '';
+    if (s != null) {
+      const cls = 's' + DB.enums.status.indexOf(e.status) + (!e.event_date || !e.release_date ? ' point' : '');
+      const a = Math.min(s, f), b = Math.max(s, f);
+      bar = '<div class="bar ' + cls + '" data-id="' + e.id + '" style="left:' + X(a) + 'px;width:' + ((b - a + 1) * px) + 'px" title="' + esc(e.title) + '">'
+        + (e.event_date && e.release_date ? '<i class="h l"></i><i class="h r"></i>' : '') + '</div>';
+      const d = due(e);
+      if (d) bar += '<span class="blab' + (d.late ? ' late' : '') + '" style="left:' + X(b + 1) + 'px">' + d.text + '</span>';
+      if (!ypos[e.id]) ypos[e.id] = { y: i, a: X(a), b: X(b + 1) };
+    }
+    html += '<div class="grow"><div class="glabel" data-open="' + e.id + '"><span class="t">' + esc(e.title) + '</span><span class="s">' + esc(companyNames(e) || '未指定公司') + (s == null ? ' · 未設日期' : '') + '</span></div>'
+      + '<div class="gtrack" style="width:' + W + 'px">' + shade + bar + '</div></div>';
+  });
+  html += '<div class="today" style="left:' + (280 + X(today) + px / 2) + 'px"></div>';
+
+  // 前因 → 後續箭頭（兩端都在畫面上才畫）
+  let paths = '';
+  for (const e of evs) for (const to of e.effect_ids) {
+    const A = ypos[e.id], B = ypos[to];
+    if (!A || !B) continue;
+    const y1 = A.y + ROW / 2 - 0.5, y2 = B.y + ROW / 2 - 0.5;
+    const x1 = 280 + A.b, x2 = 280 + B.a;
+    let d;
+    if (x2 - x1 >= 16) d = 'M' + x1 + ' ' + y1 + 'H' + (x1 + 8) + 'V' + y2 + 'H' + (x2 - 2);
+    else { const mid = (y1 < y2 ? y2 - ROW / 2 : y2 + ROW / 2); d = 'M' + x1 + ' ' + y1 + 'H' + (x1 + 8) + 'V' + mid + 'H' + (x2 - 10) + 'V' + y2 + 'H' + (x2 - 2); }
+    paths += '<path d="' + d + '"/>';
+  }
+  const H = top;
+  html += '<svg class="arrows" width="' + (280 + W) + '" height="' + H + '"><defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#8a8a85"/></marker></defs>'
+    + '<g fill="none" stroke="#8a8a85" stroke-width="1" marker-end="url(#ah)">' + paths + '</g></svg>';
+  html += '</div></div>';
+  html += '<div class="legend"><span><i style="background:var(--ink)"></i>等待資料</span><span><i style="border:1.5px solid var(--ink)"></i>資料已公布，待驗證</span><span><i style="background:var(--line)"></i>已結案</span>'
+    + '<span>拖拉長條移動日期，拖兩端改事件日或公布日 · 箭頭＝前因 → 後續</span></div>';
+  m.insertAdjacentHTML('beforeend', html);
+
+  const g = $('#gantt');
+  g.scrollLeft = Math.max(0, X(today) - 7 * px * (ui.zoom === 'quarter' ? 3 : 1) - 40);
+  g.querySelectorAll('[data-open]').forEach(el => el.onclick = () => openEvent(el.dataset.open));
+  g.querySelectorAll('.bar').forEach(el => wireDrag(el, px));
+}
+
+// 拖拉：中段＝整條平移，兩端＝改事件日／公布日；移動不到 3px 視為點擊（開編輯）
+function wireDrag(el, px) {
+  el.addEventListener('pointerdown', ev => {
+    ev.preventDefault();
+    const e = byId(DB.events, el.dataset.id);
+    const mode = ev.target.classList.contains('l') ? 'l' : ev.target.classList.contains('r') ? 'r' : 'm';
+    const x0 = ev.clientX, left0 = el.offsetLeft, w0 = el.offsetWidth;
+    let moved = false, delta = 0;
+    el.setPointerCapture(ev.pointerId);
+    const onMove = m => {
+      const dx = m.clientX - x0;
+      if (Math.abs(dx) > 3) moved = true;
+      if (!moved) return;
+      el.classList.add('drag');
+      delta = Math.round(dx / px);
+      if (mode === 'm') el.style.left = (left0 + delta * px) + 'px';
+      else if (mode === 'l') { const d = Math.min(delta, w0 / px - 1); el.style.left = (left0 + d * px) + 'px'; el.style.width = (w0 - d * px) + 'px'; }
+      else { const d = Math.max(delta, 1 - w0 / px); el.style.width = (w0 + d * px) + 'px'; }
+    };
+    const onUp = async () => {
+      el.removeEventListener('pointermove', onMove); el.removeEventListener('pointerup', onUp);
+      if (!moved) { openEvent(e.id); return; }
+      if (!delta) { render(); return; }
+      const patch = {};
+      const shift = (k, d) => { if (e[k]) patch[k] = ds(dn(e[k]) + d); };
+      if (mode === 'm') { shift('event_date', delta); shift('release_date', delta); }
+      else if (mode === 'l') shift('event_date', Math.min(delta, dn(e.release_date) - dn(e.event_date)));
+      else shift('release_date', Math.max(delta, dn(e.event_date) - dn(e.release_date)));
+      try { await api('PATCH', '/api/events/' + e.id, patch); toast('已改日期：' + [patch.event_date && '事件日 ' + md(patch.event_date), patch.release_date && '公布日 ' + md(patch.release_date)].filter(Boolean).join('，')); await load(); }
+      catch (err) { toast(err.message); render(); }
+    };
+    el.addEventListener('pointermove', onMove); el.addEventListener('pointerup', onUp);
+  });
+}
+
+// ── 02 狀態（拖拉換欄） ──
+function viewBoard(m) {
+  const evs = filtered();
+  const sk = e => e.release_date || '9999';
+  m.innerHTML = headHtml('狀態') + '<div class="tools">' + filterTools() + '<span class="lab">把事件拖到另一欄即可改狀態</span></div>'
+    + '<div class="board">' + DB.enums.status.map((st, i) => {
+      const list = evs.filter(e => e.status === st).sort((a, b) => i === 2 ? sk(b).localeCompare(sk(a)) : sk(a).localeCompare(sk(b)));
+      return '<section class="col" data-st="' + st + '"><div class="colh"><h3>' + st + '</h3><span class="num">' + list.length + '</span></div>'
+        + list.map(e => '<button class="item" draggable="true" data-id="' + e.id + '"><span class="t">' + esc(e.title) + '</span><span class="s">' + sub(e)
+          + (e.result ? ' · ' + (e.result === '不符合' ? '<span class="late">不符合</span>' : esc(e.result)) : '') + '</span></button>').join('')
+        + '</section>';
+    }).join('') + '</div>';
+  m.querySelectorAll('.item').forEach(b => {
+    b.onclick = () => openEvent(b.dataset.id);
+    b.ondragstart = ev => ev.dataTransfer.setData('text/plain', b.dataset.id);
+  });
+  m.querySelectorAll('.col').forEach(c => {
+    c.ondragover = ev => { ev.preventDefault(); c.classList.add('over'); };
+    c.ondragleave = () => c.classList.remove('over');
+    c.ondrop = async ev => {
+      ev.preventDefault(); c.classList.remove('over');
+      const id = ev.dataTransfer.getData('text/plain'); const e = byId(DB.events, id);
+      if (!e || e.status === c.dataset.st) return;
+      try { await api('PATCH', '/api/events/' + id, { status: c.dataset.st }); toast('「' + e.title + '」改為' + c.dataset.st); await load(); }
+      catch (err) { toast(err.message); }
+    };
+  });
+}
+
+// ── 03 行事曆（依公布日） ──
+function viewCalendar(m) {
+  if (!calMonth) calMonth = todayStr().slice(0, 7);
+  const [y, mo] = calMonth.split('-').map(Number);
+  const first = dn(calMonth + '-01');
+  const startDow = new Date(first * 864e5).getUTCDay();
+  const start = first - ((startDow + 6) % 7); // 週一起始
+  const evs = filtered().filter(e => e.release_date);
+  m.innerHTML = headHtml('行事曆') + '<div class="tools"><span class="seg"><button id="cPrev">← 上月</button><button aria-pressed="true" class="num">' + y + ' 年 ' + mo + ' 月</button><button id="cNext">下月 →</button><button id="cNow">本月</button></span>' + filterTools() + '<span class="lab">依資料公布日排列</span></div>';
+  let html = '<div class="cal">' + ['一', '二', '三', '四', '五', '六', '日'].map(d => '<div class="dow">' + d + '</div>').join('');
+  const today = todayStr();
+  for (let i = 0; i < 42; i++) {
+    const s = ds(start + i);
+    if (i >= 35 && s.slice(0, 7) !== calMonth) break;
+    const list = evs.filter(e => e.release_date === s);
+    html += '<div class="cell' + (s.slice(0, 7) !== calMonth ? ' out' : '') + (s === today ? ' now' : '') + '"><div class="d num">' + (+s.slice(8)) + '</div>'
+      + list.map(e => { const d = due(e); return '<button class="ev s' + DB.enums.status.indexOf(e.status) + (d && d.late ? ' late' : '') + '" data-id="' + e.id + '" title="' + esc(e.title) + '">' + esc(e.title) + '</button>'; }).join('') + '</div>';
+  }
+  m.insertAdjacentHTML('beforeend', html + '</div>');
+  const step = k => { const d = new Date(Date.UTC(y, mo - 1 + k, 1)); calMonth = d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1); render(); };
+  $('#cPrev').onclick = () => step(-1); $('#cNext').onclick = () => step(1); $('#cNow').onclick = () => { calMonth = null; render(); };
+  m.querySelectorAll('.ev').forEach(b => b.onclick = () => openEvent(b.dataset.id));
+}
+
+// ── 04 回顧：該回來看＋統計 ──
+function thesisStats(t) {
+  const evs = DB.events.filter(e => e.thesis_ids.includes(t.id));
+  const done = evs.filter(e => e.result);
+  const hit = done.filter(e => e.result === '符合').length;
+  return { n: evs.length, done: done.length, hit, rate: done.length ? Math.round(hit / done.length * 100) : null, open: evs.filter(e => e.status !== '已結案').length };
+}
+function viewReview(m) {
+  const t = dn(todayStr());
+  const late = DB.events.filter(e => e.status !== '已結案' && e.release_date && dn(e.release_date) <= t).sort((a, b) => a.release_date.localeCompare(b.release_date));
+  const soon = DB.events.filter(e => e.status !== '已結案' && e.release_date && dn(e.release_date) > t && dn(e.release_date) <= t + 7).sort((a, b) => a.release_date.localeCompare(b.release_date));
+  const rowHtml = e => '<button class="r" data-id="' + e.id + '"><span><span>' + esc(e.title) + '</span><br><span class="s">' + esc(companyNames(e) || '未指定公司') + ' · ' + esc(e.status) + '</span></span><span class="s num">公布 ' + md(e.release_date) + '</span>' + dueHtml(e) + '</button>';
+
+  const res = DB.enums.result.map(r => DB.events.filter(e => e.result === r).length);
+  const tot = res.reduce((a, b) => a + b, 0);
+  const colors = ['var(--ink)', 'var(--mute)', 'var(--accent)'];
+  // 我的預期與結果：只看有填預期且已驗證的事件
+  const exp = DB.events.filter(e => e.expectation && e.result);
+  const byType = DB.enums.type.map(ty => { const l = DB.events.filter(e => e.type === ty); return { ty, n: l.length, done: l.filter(e => e.result).length, hit: l.filter(e => e.result === '符合').length }; }).filter(x => x.n);
+  const maxN = Math.max(1, ...byType.map(x => x.n));
+
+  m.innerHTML = headHtml('回顧') + '<div class="review"><div>'
+    + '<div class="sect"><h3>該回來看<span class="num late">' + late.length + '</span></h3><p class="note">資料公布日已到、還沒結案的事件。點一下填實際值與驗證結果。</p><div class="rows">'
+    + (late.length ? late.map(rowHtml).join('') : '<p class="empty" style="padding:24px 0">沒有逾期的事件。</p>') + '</div></div>'
+    + '<div class="sect"><h3>未來七天公布<span class="num">' + soon.length + '</span></h3><div class="rows">' + soon.map(rowHtml).join('') + '</div></div>'
+    + '<div class="sect"><h3>論點命中率</h3><table class="tbl"><thead><tr><th>論點</th><th>狀態</th><th class="r">事件</th><th class="r">已驗證</th><th class="r">符合</th><th class="r">命中率</th></tr></thead><tbody>'
+    + DB.theses.map(th => { const s = thesisStats(th); return '<tr class="click" data-th="' + th.id + '"><td>' + esc(th.title) + '</td><td>' + esc(th.status || '') + '</td><td class="r num">' + s.n + '</td><td class="r num">' + s.done + '</td><td class="r num">' + s.hit + '</td><td class="r num">' + (s.rate == null ? '<span style="color:var(--mute)">—</span>' : s.rate + '%') + '</td></tr>'; }).join('')
+    + '</tbody></table>' + (DB.theses.length ? '' : '<p class="note">還沒有論點。</p>') + '</div>'
+    + '</div><div>'
+    + '<div class="sect"><h3>驗證結果<span class="num">' + tot + '</span></h3><div class="stack">' + (tot ? res.map((n, i) => n ? '<span style="width:' + (n / tot * 100) + '%;background:' + colors[i] + '"></span>' : '').join('') : '<span style="width:100%;background:var(--hair)"></span>') + '</div>'
+    + '<div class="keys">' + DB.enums.result.map((r, i) => '<div><i style="background:' + colors[i] + '"></i><span>' + r + '</span><span class="num">' + res[i] + (tot ? '　' + Math.round(res[i] / tot * 100) + '%' : '') + '</span></div>').join('') + '</div></div>'
+    + '<div class="sect"><h3>各類型</h3><table class="tbl"><thead><tr><th>類型</th><th>件數</th><th class="r">已驗證</th><th class="r">符合</th></tr></thead><tbody>'
+    + byType.map(x => '<tr><td>' + x.ty + '</td><td><span class="meter" style="width:' + Math.round(x.n / maxN * 80) + 'px"></span> <span class="num">' + x.n + '</span></td><td class="r num">' + x.done + '</td><td class="r num">' + x.hit + '</td></tr>').join('') + '</tbody></table></div>'
+    + '<div class="sect"><h3>我的預期</h3><p class="note">有填「我的預期」且已驗證的事件：' + exp.length + ' 件。</p><table class="tbl"><thead><tr><th>預期</th>' + DB.enums.result.map(r => '<th class="r">' + r + '</th>').join('') + '</tr></thead><tbody>'
+    + DB.enums.expectation.map(x => '<tr><td>' + x + '</td>' + DB.enums.result.map(r => '<td class="r num">' + exp.filter(e => e.expectation === x && e.result === r).length + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>'
+    + '</div></div>';
+  m.querySelectorAll('.r[data-id]').forEach(b => b.onclick = () => openEvent(b.dataset.id));
+  m.querySelectorAll('tr[data-th]').forEach(r => r.onclick = () => location.hash = 'theses/' + r.dataset.th);
+}
+
+// ── 05 公司 ──
+function eventsTable(list) {
+  if (!list.length) return '<p class="empty" style="padding:24px 0">還沒有事件。</p>';
+  return '<table class="tbl"><thead><tr><th>事件</th><th>類型</th><th>狀態</th><th>公布日</th><th>結果</th></tr></thead><tbody>'
+    + list.sort((a, b) => (b.release_date || '').localeCompare(a.release_date || '')).map(e => '<tr class="click" data-id="' + e.id + '"><td>' + esc(e.title) + '</td><td>' + esc(e.type || '') + '</td><td>' + esc(e.status) + '<br><span style="font-size:12px">' + dueHtml(e) + '</span></td><td class="num">' + esc(e.release_date || '') + '</td><td>' + (e.result === '不符合' ? '<span style="color:var(--accent)">不符合</span>' : esc(e.result || '')) + '</td></tr>').join('')
+    + '</tbody></table>';
+}
+function viewCompanies(m, id) {
+  if (id) {
+    const c = byId(DB.companies, id);
+    if (!c) { location.hash = 'companies'; return; }
+    const evs = DB.events.filter(e => e.company_ids.includes(id));
+    const ths = DB.theses.filter(t => evs.some(e => e.thesis_ids.includes(t.id)));
+    m.innerHTML = '<button class="back" onclick="location.hash=\'companies\'">← 全部公司</button>' + headHtmlSimple(c.name, (c.ticker || '') + (c.market ? ' · ' + c.market : ''))
+      + '<div class="detail"><div><div class="sect"><h3>事件<span class="num">' + evs.length + '</span></h3>' + eventsTable(evs) + '</div></div>'
+      + '<div><div class="sect"><h3>資料</h3><dl class="facts"><div><dt>代號</dt><dd>' + esc(c.ticker || '—') + '</dd></div><div><dt>市場</dt><dd>' + esc(c.market || '—') + '</dd></div><div><dt>產業</dt><dd>' + esc(c.industry || '—') + '</dd></div></dl>'
+      + (c.notes ? '<p class="prose">' + esc(c.notes) + '</p>' : '') + '<p style="padding-top:16px"><button class="linkbtn" id="cEdit">編輯公司</button>　<button class="linkbtn" id="cAddEv">為這家公司新增事件</button></p></div>'
+      + '<div class="sect"><h3>相關論點</h3>' + (ths.length ? ths.map(t => '<p style="padding:8px 0;border-bottom:1px solid var(--hair)"><a href="#theses/' + t.id + '">' + esc(t.title) + '</a></p>').join('') : '<p class="note">沒有。</p>') + '</div></div></div>';
+    $('#cEdit').onclick = () => openCompany(id);
+    $('#cAddEv').onclick = () => openEvent(null, { company_ids: [id] });
+    m.querySelectorAll('tr[data-id]').forEach(r => r.onclick = () => openEvent(r.dataset.id));
+    return;
+  }
+  m.innerHTML = headHtml('公司') + '<div class="tools"><button class="linkbtn" id="cNew">＋ 新增公司</button></div>'
+    + (DB.companies.length ? '<table class="tbl"><thead><tr><th>公司</th><th>代號</th><th>市場</th><th>產業</th><th class="r">事件</th><th class="r">進行中</th><th class="r">該回來看</th></tr></thead><tbody>'
+      + DB.companies.map(c => { const l = DB.events.filter(e => e.company_ids.includes(c.id)); const o = l.filter(e => e.status !== '已結案'); const lt = o.filter(e => e.release_date && dn(e.release_date) <= dn(todayStr())).length;
+        return '<tr class="click" data-c="' + c.id + '"><td>' + esc(c.name) + '</td><td class="num">' + esc(c.ticker || '') + '</td><td>' + esc(c.market || '') + '</td><td>' + esc(c.industry || '') + '</td><td class="r num">' + l.length + '</td><td class="r num">' + o.length + '</td><td class="r num"' + (lt ? ' style="color:var(--accent)"' : '') + '>' + lt + '</td></tr>'; }).join('') + '</tbody></table>'
+      : '<div class="empty"><b>還沒有公司</b>新增事件時輸入公司名稱也會一併建立。</div>');
+  $('#cNew').onclick = () => openCompany(null);
+  m.querySelectorAll('tr[data-c]').forEach(r => r.onclick = () => location.hash = 'companies/' + r.dataset.c);
+}
+function headHtmlSimple(title, meta) { return '<div class="head"><h2>' + esc(title) + '</h2><div class="meta">' + esc(meta) + '</div></div>'; }
+
+// ── 06 論點 ──
+function viewTheses(m, id) {
+  if (id) {
+    const t = byId(DB.theses, id);
+    if (!t) { location.hash = 'theses'; return; }
+    const evs = DB.events.filter(e => e.thesis_ids.includes(id));
+    const s = thesisStats(t);
+    const cos = DB.companies.filter(c => evs.some(e => e.company_ids.includes(c.id)));
+    m.innerHTML = '<button class="back" onclick="location.hash=\'theses\'">← 全部論點</button>' + headHtmlSimple(t.title, t.status || '')
+      + '<div class="detail"><div><div class="sect"><h3>事件<span class="num">' + evs.length + '</span></h3>' + eventsTable(evs) + '</div></div>'
+      + '<div><div class="sect"><h3>命中率<span class="num">' + (s.rate == null ? '—' : s.rate + '%') + '</span></h3><dl class="facts"><div><dt>已驗證</dt><dd class="num">' + s.done + '</dd></div><div><dt>符合</dt><dd class="num">' + s.hit + '</dd></div><div><dt>進行中</dt><dd class="num">' + s.open + '</dd></div></dl>'
+      + (t.notes ? '<p class="prose">' + esc(t.notes) + '</p>' : '') + '<p style="padding-top:16px"><button class="linkbtn" id="tEdit">編輯論點</button>　<button class="linkbtn" id="tAddEv">為這個論點新增事件</button></p></div>'
+      + '<div class="sect"><h3>涉及公司</h3>' + (cos.length ? cos.map(c => '<p style="padding:8px 0;border-bottom:1px solid var(--hair)"><a href="#companies/' + c.id + '">' + esc(c.name) + '</a></p>').join('') : '<p class="note">沒有。</p>') + '</div></div></div>';
+    $('#tEdit').onclick = () => openThesis(id);
+    $('#tAddEv').onclick = () => openEvent(null, { thesis_ids: [id] });
+    m.querySelectorAll('tr[data-id]').forEach(r => r.onclick = () => openEvent(r.dataset.id));
+    return;
+  }
+  m.innerHTML = headHtml('論點') + '<div class="tools"><button class="linkbtn" id="tNew">＋ 新增論點</button><span class="lab">把支持或推翻同一個想法的事件串在一起，自動算命中率</span></div>'
+    + (DB.theses.length ? '<table class="tbl"><thead><tr><th>論點</th><th>狀態</th><th class="r">事件</th><th class="r">進行中</th><th class="r">已驗證</th><th class="r">命中率</th></tr></thead><tbody>'
+      + DB.theses.map(t => { const s = thesisStats(t); return '<tr class="click" data-t="' + t.id + '"><td>' + esc(t.title) + '</td><td>' + esc(t.status || '') + '</td><td class="r num">' + s.n + '</td><td class="r num">' + s.open + '</td><td class="r num">' + s.done + '</td><td class="r num">' + (s.rate == null ? '—' : s.rate + '%') + '</td></tr>'; }).join('') + '</tbody></table>'
+      : '<div class="empty"><b>還沒有論點</b>例如「AI 伺服器需求延續到下半年」。</div>');
+  $('#tNew').onclick = () => openThesis(null);
+  m.querySelectorAll('tr[data-t]').forEach(r => r.onclick = () => location.hash = 'theses/' + r.dataset.t);
+}
+
+// ── 編輯抽屜 ──
+let drawerSave = null, drawerDelete = null;
+function openDrawer(title, bodyHtml, onSave, onDelete) {
+  $('#dTitle').textContent = title;
+  $('#dForm').innerHTML = bodyHtml;
+  $('#dErr').textContent = '';
+  $('#dDelete').style.visibility = onDelete ? 'visible' : 'hidden';
+  drawerSave = onSave; drawerDelete = onDelete;
+  $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden', 'false');
+  setTimeout(() => { const f = $('#dForm input[type=text]'); if (f) f.focus(); }, 60);
+}
+function closeDrawer() { $('#drawer').classList.remove('open'); $('#drawer').setAttribute('aria-hidden', 'true'); drawerSave = drawerDelete = null; }
+$('#dClose').onclick = closeDrawer;
+$('#dSave').onclick = async () => { if (!drawerSave) return; try { $('#dSave').disabled = true; await drawerSave(); closeDrawer(); await load(); } catch (e) { $('#dErr').textContent = e.message; } finally { $('#dSave').disabled = false; } };
+$('#dDelete').onclick = async () => { if (!drawerDelete) return; try { if (await drawerDelete()) { closeDrawer(); await load(); } } catch (e) { $('#dErr').textContent = e.message; } };
+$('#dForm').addEventListener('submit', e => { e.preventDefault(); $('#dSave').click(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('#drawer').classList.contains('open')) closeDrawer();
+  if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !$('#drawer').classList.contains('open')) { e.preventDefault(); openEvent(null); }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && $('#drawer').classList.contains('open')) $('#dSave').click();
+});
+$('#addBtn').onclick = () => openEvent(null);
+
+const opt = (list, v, blank) => (blank ? '<option value="">—</option>' : '') + list.map(x => '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>').join('');
+const fld = (label, inner, cls) => '<label class="f' + (cls ? ' ' + cls : '') + '"><span>' + label + '</span>' + inner + '</label>';
+
+// 關聯挑選器：已選項目以純文字列出（不做膠囊標籤），下方輸入框搜尋；可直接新建公司／論點
+function relPicker(key, label, source, chosen, creatable) {
+  return '<div class="f"><span>' + label + '</span><div class="rel" data-rel="' + key + '" data-create="' + (creatable || '') + '"><div class="chosen"></div><input type="text" placeholder="輸入以搜尋' + (creatable ? '或新增' : '') + '"><div class="sugg"></div></div></div>';
+}
+function wireRel(root, key, source, chosen, labelOf) {
+  const box = root.querySelector('[data-rel="' + key + '"]');
+  const sel = [...chosen];
+  const inp = box.querySelector('input'), sug = box.querySelector('.sugg');
+  const draw = () => {
+    box.querySelector('.chosen').innerHTML = sel.map(id => { const x = source().find(s => s.id === id); return x ? '<span>' + esc(labelOf(x)) + '<button type="button" data-x="' + id + '" aria-label="移除">×</button></span>' : ''; }).join('');
+    box.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { sel.splice(sel.indexOf(b.dataset.x), 1); draw(); });
+  };
+  const suggest = () => {
+    const q = inp.value.trim().toLowerCase();
+    if (!q) { sug.innerHTML = ''; return; }
+    const hits = source().filter(x => !sel.includes(x.id) && labelOf(x).toLowerCase().includes(q)).slice(0, 6);
+    let h = hits.map((x, i) => '<button type="button" data-p="' + x.id + '"' + (i === 0 ? ' class="on"' : '') + '>' + esc(labelOf(x)) + '</button>').join('');
+    const exact = source().some(x => labelOf(x).toLowerCase() === q);
+    if (box.dataset.create && !exact) h += '<button type="button" data-new="1"' + (hits.length ? '' : ' class="on"') + '>新增' + (box.dataset.create === 'company' ? '公司' : '論點') + '「' + esc(inp.value.trim()) + '」</button>';
+    sug.innerHTML = h;
+    sug.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { sel.push(b.dataset.p); inp.value = ''; sug.innerHTML = ''; draw(); inp.focus(); });
+    const nb = sug.querySelector('[data-new]');
+    if (nb) nb.onclick = async () => {
+      const name = inp.value.trim();
+      try {
+        const r = box.dataset.create === 'company' ? await api('POST', '/api/companies', { name }) : await api('POST', '/api/theses', { title: name, status: '觀察中' });
+        const row = box.dataset.create === 'company' ? { id: r.id, name } : { id: r.id, title: name };
+        (box.dataset.create === 'company' ? DB.companies : DB.theses).push(row);
+        sel.push(r.id); inp.value = ''; sug.innerHTML = ''; draw();
+      } catch (e) { $('#dErr').textContent = e.message; }
+    };
+  };
+  inp.addEventListener('input', suggest);
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const on = sug.querySelector('.on'); if (on) on.click(); } });
+  draw();
+  return () => sel;
+}
+
+function openEvent(id, preset) {
+  const e = id ? byId(DB.events, id) : Object.assign({ title: '', type: '新聞', status: '等待資料', importance: '中', event_date: todayStr(), release_date: '', rumor: '', actual: '', result: '', source_url: '', expectation: '', confidence: '', notes: DB.templates['新聞'] || '', company_ids: [], thesis_ids: [], cause_ids: [], effect_ids: [] }, preset || {});
+  if (!e) return;
+  const E = DB.enums;
+  const html = fld('事件', '<input type="text" name="title" value="' + esc(e.title) + '" required>', 'big')
+    + relPicker('company', '公司', null, null, 'company')
+    + '<div class="pair">' + fld('類型', '<select name="type">' + opt(E.type, e.type, true) + '</select>') + fld('狀態', '<select name="status">' + opt(E.status, e.status) + '</select>') + '</div>'
+    + '<div class="pair">' + fld('事件日', '<input type="date" name="event_date" value="' + esc(e.event_date || '') + '">') + fld('資料公布日', '<input type="date" name="release_date" value="' + esc(e.release_date || '') + '">') + '</div>'
+    + '<div class="quick">公布日＝事件日 <button type="button" data-plus="7">＋7 天</button><button type="button" data-plus="10">＋10 天</button><button type="button" data-plus="30">＋30 天</button><button type="button" data-plus="90">＋90 天</button></div>'
+    + '<div class="pair">' + fld('傳聞值', '<input type="text" name="rumor" value="' + esc(e.rumor || '') + '" placeholder="例：MoM +3%">') + fld('實際值', '<input type="text" name="actual" value="' + esc(e.actual || '') + '">') + '</div>'
+    + '<div class="pair">' + fld('我的預期', '<select name="expectation">' + opt(E.expectation, e.expectation, true) + '</select>') + fld('驗證結果', '<select name="result">' + opt(E.result, e.result, true) + '</select>') + '</div>'
+    + '<div class="pair">' + fld('信心度', '<select name="confidence">' + opt(E.confidence, e.confidence, true) + '</select>') + fld('重要性', '<select name="importance">' + opt(E.importance, e.importance, true) + '</select>') + '</div>'
+    + fld('來源連結', '<input type="url" name="source_url" value="' + esc(e.source_url || '') + '" placeholder="https://">')
+    + relPicker('thesis', '論點', null, null, 'thesis')
+    + relPicker('cause', '前因事件（哪些事件導致這件）')
+    + relPicker('effect', '後續事件（這件會引出哪些事件）')
+    + fld('筆記', '<textarea name="notes">' + esc(e.notes || '') + '</textarea>');
+  openDrawer(id ? '編輯事件' : '新事件', html,
+    async () => {
+      const f = $('#dForm');
+      const body = {};
+      for (const k of ['title', 'type', 'status', 'event_date', 'release_date', 'rumor', 'actual', 'expectation', 'result', 'confidence', 'importance', 'source_url', 'notes']) body[k] = f.elements[k].value.trim() || null;
+      if (!body.title) throw new Error('事件名稱必填');
+      if (body.event_date && body.release_date && body.release_date < body.event_date) throw new Error('資料公布日不能早於事件日');
+      // 填了驗證結果卻還在「等待資料」，自動推進到待驗證
+      if (body.result && body.status === '等待資料') body.status = '待驗證';
+      body.company_ids = getC(); body.thesis_ids = getT(); body.cause_ids = getCa(); body.effect_ids = getEf();
+      if (id) await api('PATCH', '/api/events/' + id, body); else await api('POST', '/api/events', body);
+      toast(id ? '已儲存' : '已新增事件');
+    },
+    id ? async () => { if (!confirm('刪除「' + e.title + '」？這個動作無法復原。')) return false; await api('DELETE', '/api/events/' + id); toast('已刪除'); return true; } : null);
+  const f = $('#dForm');
+  const getC = wireRel(f, 'company', () => DB.companies, e.company_ids, x => x.name + (x.ticker ? ' ' + x.ticker : ''));
+  const getT = wireRel(f, 'thesis', () => DB.theses, e.thesis_ids, x => x.title);
+  const others = () => DB.events.filter(x => x.id !== id);
+  const getCa = wireRel(f, 'cause', others, e.cause_ids, x => x.title);
+  const getEf = wireRel(f, 'effect', others, e.effect_ids, x => x.title);
+  // 換類型時，若筆記還是空的或仍是某個範本原文，就換成新類型的範本
+  f.elements.type.addEventListener('change', () => {
+    const cur = f.elements.notes.value.trim();
+    const isTpl = !cur || Object.values(DB.templates).some(t => t.trim() === cur);
+    if (isTpl && DB.templates[f.elements.type.value]) f.elements.notes.value = DB.templates[f.elements.type.value];
+  });
+  f.querySelectorAll('[data-plus]').forEach(b => b.onclick = () => {
+    const base = f.elements.event_date.value || todayStr();
+    f.elements.release_date.value = ds(dn(base) + +b.dataset.plus);
+  });
+}
+
+function openCompany(id) {
+  const c = id ? byId(DB.companies, id) : { name: '', ticker: '', market: '台股', industry: '', notes: '' };
+  const html = fld('公司名稱', '<input type="text" name="name" value="' + esc(c.name) + '">', 'big')
+    + '<div class="pair">' + fld('代號', '<input type="text" name="ticker" value="' + esc(c.ticker || '') + '">') + fld('市場', '<select name="market">' + opt(DB.enums.market, c.market, true) + '</select>') + '</div>'
+    + fld('產業', '<input type="text" name="industry" value="' + esc(c.industry || '') + '">')
+    + fld('筆記', '<textarea name="notes">' + esc(c.notes || '') + '</textarea>');
+  openDrawer(id ? '編輯公司' : '新增公司', html, async () => {
+    const f = $('#dForm'); const body = {};
+    for (const k of ['name', 'ticker', 'market', 'industry', 'notes']) body[k] = f.elements[k].value.trim() || null;
+    if (id) await api('PATCH', '/api/companies/' + id, body); else await api('POST', '/api/companies', body);
+    toast('已儲存');
+  }, id ? async () => {
+    const n = DB.events.filter(e => e.company_ids.includes(id)).length;
+    if (!confirm('刪除公司「' + c.name + '」？' + (n ? '它的 ' + n + ' 個事件會保留，只是不再連到這家公司。' : '') + '這個動作無法復原。')) return false;
+    await api('DELETE', '/api/companies/' + id); location.hash = 'companies'; toast('已刪除'); return true;
+  } : null);
+}
+
+function openThesis(id) {
+  const t = id ? byId(DB.theses, id) : { title: '', status: '觀察中', notes: '' };
+  const html = fld('論點', '<input type="text" name="title" value="' + esc(t.title) + '">', 'big')
+    + fld('狀態', '<select name="status">' + opt(DB.enums.thesis_status, t.status, true) + '</select>')
+    + fld('說明', '<textarea name="notes">' + esc(t.notes || '') + '</textarea>');
+  openDrawer(id ? '編輯論點' : '新增論點', html, async () => {
+    const f = $('#dForm'); const body = {};
+    for (const k of ['title', 'status', 'notes']) body[k] = f.elements[k].value.trim() || null;
+    if (id) await api('PATCH', '/api/theses/' + id, body); else await api('POST', '/api/theses', body);
+    toast('已儲存');
+  }, id ? async () => {
+    if (!confirm('刪除論點「' + t.title + '」？事件會保留。這個動作無法復原。')) return false;
+    await api('DELETE', '/api/theses/' + id); location.hash = 'theses'; toast('已刪除'); return true;
+  } : null);
+}
+
+// ── 匯入 ──
+$('#importBtn').onclick = () => $('#importFile').click();
+$('#importFile').onchange = async ev => {
+  const file = ev.target.files[0]; ev.target.value = '';
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!confirm('匯入會用檔案內容「取代」目前全部資料（' + DB.events.length + ' 個事件、' + DB.companies.length + ' 家公司、' + DB.theses.length + ' 個論點）。建議先按「匯出 JSON」備份。確定要匯入嗎？')) return;
+    const r = await api('POST', '/api/import', data);
+    toast('已匯入 ' + r.events + ' 個事件'); await load();
+  } catch (e) { toast('匯入失敗：' + e.message); }
+};
+
+load().catch(e => { $('#main').innerHTML = '<div class="empty"><b>載入失敗</b>' + esc(e.message) + '</div>'; });
+</script>
+</body>
+</html>

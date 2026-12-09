@@ -30,3 +30,6 @@ RR4/.valuation-cache/
 
 # Earnings-call transcripts and filing dumps (copyrighted) -- keep local only
 research/*-analysis-*q3/raw/
+
+# event-linkbook 本地開發資料庫
+projects/event-linkbook/.localdata/
