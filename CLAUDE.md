@@ -2061,6 +2061,7 @@ this main repo itself:
 | gaoye-mock-exam (高業模擬測驗＋錯題紀錄) | this repo | `projects/gaoye-mock-exam/` → `index.html`/`server.js`/`store.js`，**用 `railway up` 直接上傳，不綁 GitHub** | `gaoye-mock-exam-production.up.railway.app` |
 | macro-tracker（總經黏性追蹤儀表板，2026-08-30 新增）| this repo | `research/macro-tracker-2026/` → `index.html`/`server.js`，**用 `railway up` 直接上傳，不綁 GitHub**；無登入、無資料庫，純唯讀代理政府公開 API（BLS/US Treasury），手動輸入的部分存前端 localStorage | `macro-tracker-production-f296.up.railway.app` |
 | cosmetics-codex（日韓化妝品圖鑑，2026-09-03 新增）| this repo | `projects/cosmetics-codex/` → `index.html`/`server.js`/`store.js`＋`data/part*.json` 種子，**用 `railway up` 直接上傳，不綁 GitHub**；無登入（公開瀏覽），SQLite 寫在 volume `cosmetics-codex-volume`（`/data`）| `cosmetics-codex-production.up.railway.app` |
+| event-linkbook（事件連結本，2026-12-09 新增）| this repo | `projects/event-linkbook/` → `index.html`/`server.js`/`store.js`/`auth.js`，**用 `railway up` 直接上傳，不綁 GitHub**；**走 ofw 中央登入**（cookie `elb_sid`，本機不需登入），SQLite 寫在 volume `event-linkbook-volume`（`/data`），**刻意不上架 Works** | `event-linkbook-production.up.railway.app` |
 | my-slide | **`my-slide/` — its own repo** (Netlify) | — | — |
 
 ### gaoye-mock-exam、macro-tracker、cosmetics-codex：用 `railway up` 直接上傳的服務
@@ -2122,6 +2123,15 @@ Google 回呼卡在「Invalid or expired login request」，人被鎖在自己�
 
 `index.html` 由 `高業考古/高業考古題-高頻觀念分析/scripts/s10_practice.py` 產生，
 **不要手改**，改模板 `scripts/practice_template.html` 後重跑該腳本。
+
+#### event-linkbook（事件連結本，2026-12-09 新增）
+
+`projects/event-linkbook/`：記錄「現在看到的消息、之後才能驗證」的事件（例：新聞說某公司 Rev MoM 只有 3%，十天後才公布）。六頁：時間軸（甘特，今天線、週/月/季、拖拉改日期、前因後果箭頭）、狀態看板（拖拉換欄）、行事曆、回顧（該回來看＋統計）、公司、論點。設計規則：白底、墨黑主色＋朱紅強調色（只用在今天/逾期/不符合）、襯線＋無襯線兩種字體、不用卡片/圓角/陰影/膠囊標籤。本地 `event-linkbook` :8201，資料庫導到 `projects/event-linkbook/.localdata/`（已 gitignore）。匯出入走頁面左下 JSON 連結（匯入是整批取代）。
+
+- **登入**：下游服務標準做法（閘門照抄 gaoye，含迴圈斷路器）；正式環境預設強制登入，`REQUIRE_LOGIN=0` 可關。未登入的 `/api/*` 回 401 JSON、不跳轉，避免背景 fetch 跟著 302 進 ofw 的 OAuth 流程。六份 auth 副本（root、globe-invest、gaoye、event-linkbook、兩份 .py）的 `ALLOWED_ORIGINS`/`DEV_ORIGINS` 都已加入本服務。ofw `GATED_ORIGINS` 沒加（那只用於 Works 卡片預簽 token 與 iframe 預覽）。
+- ⚠️ **`article_db/auth.py`、`structural_holes/auth.py`、`globe-invest/auth.js` 只改了工作目錄、尚未 commit/推**——那三個 repo 另有無關的未提交改動，等整理後再一起推；目前它們不需要新網址即可運作。
+- 2026-12-09 實測：未登入 → ofw → Google → 回到服務，一次成功，寫入／刪除／重載皆 200（gaoye 的「Invalid or expired login request」在這條流程沒有重現，成因仍未查明）。
+- 部署：`railway up --detach --service event-linkbook`（repo 根執行），service 變數 `RAILWAY_DOCKERFILE_PATH=projects/event-linkbook/Dockerfile`、`AUTH_SIGNING_SECRET`/`AUTHORIZED_EMAILS` 為跨服務引用；根 `.dockerignore` 已有 `!projects/event-linkbook`。
 
 #### cosmetics-codex（日韓化妝品圖鑑，2026-09-03 新增）
 
