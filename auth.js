@@ -21,6 +21,7 @@ const ALLOWED_ORIGINS = [
   'https://structural-holes-production.up.railway.app',
   'https://articlebase.up.railway.app',
   'https://gaoye-mock-exam-production.up.railway.app',
+  'https://event-linkbook-production.up.railway.app',
 ];
 
 // Only honored when NODE_ENV !== 'production' — lets return_to/redirect
@@ -31,6 +32,7 @@ const DEV_ORIGINS = [
   'http://localhost:8129', // structural-holes (local dev, python but listed for parity)
   'http://localhost:8127', // article-db (local dev)
   'http://localhost:8175', // gaoye-mock-exam (local dev)
+  'http://localhost:8201', // event-linkbook (local dev)
 ];
 
 // Token purposes. Every token carries one, and verifyToken() will only accept a token
