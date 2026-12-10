@@ -2126,7 +2126,7 @@ Google 回呼卡在「Invalid or expired login request」，人被鎖在自己�
 
 #### event-linkbook（事件連結本，2026-12-09 新增）
 
-`projects/event-linkbook/`：記錄「現在看到的消息、之後才能驗證」的事件（例：新聞說某公司 Rev MoM 只有 3%，十天後才公布）。六頁：時間軸（甘特，今天線、週/月/季、拖拉改日期、前因後果箭頭）、狀態看板（拖拉換欄）、行事曆、回顧（該回來看＋統計）、公司、論點。設計規則：白底、墨黑主色＋朱紅強調色（只用在今天/逾期/不符合）、襯線＋無襯線兩種字體、不用卡片/圓角/陰影/膠囊標籤。本地 `event-linkbook` :8201，資料庫導到 `projects/event-linkbook/.localdata/`（已 gitignore）。匯出入走頁面左下 JSON 連結（匯入是整批取代）。
+`projects/event-linkbook/`：記錄「現在看到的消息、之後才能驗證」的事件（例：新聞說某公司 Rev MoM 只有 3%，十天後才公布）。六頁：時間軸（甘特，今天線、週/月/季、拖拉改日期、前因後果箭頭）、狀態看板（拖拉換欄）、行事曆、回顧（該回來看＋統計）、公司、論點。設計規則：白底、墨黑主色＋朱紅強調色（只用在今天/逾期/不符合）、字體全站 Calibri＋微軟正黑體（2026-12-10 使用者指定，取代原本的襯線標題；頁面大標題 30px 一般字重，CSP 只允許系統字體）、不用卡片/圓角/陰影/膠囊標籤。本地 `event-linkbook` :8201，資料庫導到 `projects/event-linkbook/.localdata/`（已 gitignore）。匯出入走頁面左下 JSON 連結（匯入是整批取代）。
 
 - **登入**：下游服務標準做法（閘門照抄 gaoye，含迴圈斷路器）；正式環境預設強制登入，`REQUIRE_LOGIN=0` 可關。未登入的 `/api/*` 回 401 JSON、不跳轉，避免背景 fetch 跟著 302 進 ofw 的 OAuth 流程。六份 auth 副本（root、globe-invest、gaoye、event-linkbook、兩份 .py）的 `ALLOWED_ORIGINS`/`DEV_ORIGINS` 都已加入本服務。ofw `GATED_ORIGINS` 沒加（那只用於 Works 卡片預簽 token 與 iframe 預覽）。
 - ⚠️ **`article_db/auth.py`、`structural_holes/auth.py`、`globe-invest/auth.js` 只改了工作目錄、尚未 commit/推**——那三個 repo 另有無關的未提交改動，等整理後再一起推；目前它們不需要新網址即可運作。
