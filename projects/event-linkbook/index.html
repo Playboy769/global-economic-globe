@@ -104,6 +104,7 @@ main{min-width:0;padding:32px 32px 80px 32px}
 .item .t{display:block;font-weight:500}
 .item .s{display:block;font-size:12px;line-height:20px;color:var(--mute)}
 .item .s .late{color:var(--accent)}
+.item .c{display:block;font-size:13px;line-height:20px;color:var(--ink2);margin-top:2px}
 
 /* ── 行事曆 ── */
 .cal{display:grid;grid-template-columns:repeat(7,1fr);border-top:1px solid var(--ink)}
@@ -377,13 +378,13 @@ function viewTimeline(m) {
     if (s != null) {
       const cls = 's' + DB.enums.status.indexOf(e.status) + (!e.event_date || !e.release_date ? ' point' : '');
       const a = Math.min(s, f), b = Math.max(s, f);
-      bar = '<div class="bar ' + cls + '" data-id="' + e.id + '" style="left:' + X(a) + 'px;width:' + ((b - a + 1) * px) + 'px" title="' + esc(e.title) + '">'
+      bar = '<div class="bar ' + cls + '" data-id="' + e.id + '" style="left:' + X(a) + 'px;width:' + ((b - a + 1) * px) + 'px" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '">'
         + (e.event_date && e.release_date ? '<i class="h l"></i><i class="h r"></i>' : '') + '</div>';
       const d = due(e);
       if (d) bar += '<span class="blab' + (d.late ? ' late' : '') + '" style="left:' + X(b + 1) + 'px">' + d.text + '</span>';
       if (!ypos[e.id]) ypos[e.id] = { y: i, a: X(a), b: X(b + 1) };
     }
-    html += '<div class="grow"><div class="glabel" data-open="' + e.id + '"><span class="t">' + esc(e.title) + '</span><span class="s">' + esc(companyNames(e) || '未指定公司') + (s == null ? ' · 未設日期' : '') + '</span></div>'
+    html += '<div class="grow"><div class="glabel" data-open="' + e.id + '" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '"><span class="t">' + esc(e.title) + '</span><span class="s">' + esc(companyNames(e) || '未指定公司') + (e.caption ? ' · ' + esc(e.caption) : '') + (s == null ? ' · 未設日期' : '') + '</span></div>'
       + '<div class="gtrack" style="width:' + W + 'px">' + shade + bar + '</div></div>';
   });
   html += '<div class="today" style="left:' + (280 + X(today) + px / 2) + 'px"></div>';
@@ -457,7 +458,7 @@ function viewBoard(m) {
     + '<div class="board">' + DB.enums.status.map((st, i) => {
       const list = evs.filter(e => e.status === st).sort((a, b) => i === 2 ? sk(b).localeCompare(sk(a)) : sk(a).localeCompare(sk(b)));
       return '<section class="col" data-st="' + st + '"><div class="colh"><h3>' + st + '</h3><span class="num">' + list.length + '</span></div>'
-        + list.map(e => '<button class="item" draggable="true" data-id="' + e.id + '"><span class="t">' + esc(e.title) + '</span><span class="s">' + sub(e)
+        + list.map(e => '<button class="item" draggable="true" data-id="' + e.id + '"><span class="t">' + esc(e.title) + '</span>' + (e.caption ? '<span class="c">' + esc(e.caption) + '</span>' : '') + '<span class="s">' + sub(e)
           + (e.result ? ' · ' + (e.result === '不符合' ? '<span class="late">不符合</span>' : esc(e.result)) : '') + '</span></button>').join('')
         + '</section>';
     }).join('') + '</div>';
@@ -494,7 +495,7 @@ function viewCalendar(m) {
     if (i >= 35 && s.slice(0, 7) !== calMonth) break;
     const list = evs.filter(e => e.release_date === s);
     html += '<div class="cell' + (s.slice(0, 7) !== calMonth ? ' out' : '') + (s === today ? ' now' : '') + '"><div class="d num">' + (+s.slice(8)) + '</div>'
-      + list.map(e => { const d = due(e); return '<button class="ev s' + DB.enums.status.indexOf(e.status) + (d && d.late ? ' late' : '') + '" data-id="' + e.id + '" title="' + esc(e.title) + '">' + esc(e.title) + '</button>'; }).join('') + '</div>';
+      + list.map(e => { const d = due(e); return '<button class="ev s' + DB.enums.status.indexOf(e.status) + (d && d.late ? ' late' : '') + '" data-id="' + e.id + '" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '">' + esc(e.title) + '</button>'; }).join('') + '</div>';
   }
   m.insertAdjacentHTML('beforeend', html + '</div>');
   const step = k => { const d = new Date(Date.UTC(y, mo - 1 + k, 1)); calMonth = d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1); render(); };
@@ -666,10 +667,11 @@ function wireRel(root, key, source, chosen, labelOf) {
 }
 
 function openEvent(id, preset) {
-  const e = id ? byId(DB.events, id) : Object.assign({ title: '', type: '新聞', status: '等待資料', importance: '中', event_date: todayStr(), release_date: '', rumor: '', actual: '', result: '', source_url: '', expectation: '', confidence: '', notes: DB.templates['新聞'] || '', company_ids: [], thesis_ids: [], cause_ids: [], effect_ids: [] }, preset || {});
+  const e = id ? byId(DB.events, id) : Object.assign({ title: '', caption: '', type: '新聞', status: '等待資料', importance: '中', event_date: todayStr(), release_date: '', rumor: '', actual: '', result: '', source_url: '', expectation: '', confidence: '', notes: DB.templates['新聞'] || '', company_ids: [], thesis_ids: [], cause_ids: [], effect_ids: [] }, preset || {});
   if (!e) return;
   const E = DB.enums;
-  const html = fld('事件', '<input type="text" name="title" value="' + esc(e.title) + '" required>', 'big')
+  const html = fld('事件', '<input type="text" name="title" value="' + esc(e.title) + '" required placeholder="簡短，例：台積電 11 月營收">', 'big')
+    + fld('說明', '<input type="text" name="caption" value="' + esc(e.caption || '') + '" placeholder="一句話補充，會顯示在標題下方">')
     + relPicker('company', '公司', null, null, 'company')
     + '<div class="pair">' + fld('類型', '<select name="type">' + opt(E.type, e.type, true) + '</select>') + fld('狀態', '<select name="status">' + opt(E.status, e.status) + '</select>') + '</div>'
     + '<div class="pair">' + fld('事件日', '<input type="date" name="event_date" value="' + esc(e.event_date || '') + '">') + fld('資料公布日', '<input type="date" name="release_date" value="' + esc(e.release_date || '') + '">') + '</div>'
@@ -686,7 +688,7 @@ function openEvent(id, preset) {
     async () => {
       const f = $('#dForm');
       const body = {};
-      for (const k of ['title', 'type', 'status', 'event_date', 'release_date', 'rumor', 'actual', 'expectation', 'result', 'confidence', 'importance', 'source_url', 'notes']) body[k] = f.elements[k].value.trim() || null;
+      for (const k of ['title', 'caption', 'type', 'status', 'event_date', 'release_date', 'rumor', 'actual', 'expectation', 'result', 'confidence', 'importance', 'source_url', 'notes']) body[k] = f.elements[k].value.trim() || null;
       if (!body.title) throw new Error('事件名稱必填');
       if (body.event_date && body.release_date && body.release_date < body.event_date) throw new Error('資料公布日不能早於事件日');
       // 填了驗證結果卻還在「等待資料」，自動推進到待驗證

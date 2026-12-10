@@ -29,7 +29,7 @@ const ENUMS = {
   thesis_status: ['觀察中', '成立', '動搖', '失效'],
 };
 
-const EVENT_FIELDS = ['title', 'type', 'status', 'importance', 'event_date', 'release_date',
+const EVENT_FIELDS = ['title', 'caption', 'type', 'status', 'importance', 'event_date', 'release_date',
   'rumor', 'actual', 'result', 'source_url', 'expectation', 'confidence', 'notes'];
 const COMPANY_FIELDS = ['name', 'ticker', 'market', 'industry', 'notes'];
 const THESIS_FIELDS = ['title', 'status', 'notes'];
@@ -58,7 +58,7 @@ function open() {
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS events (
-      id TEXT PRIMARY KEY, title TEXT NOT NULL, type TEXT, status TEXT NOT NULL DEFAULT '等待資料',
+      id TEXT PRIMARY KEY, title TEXT NOT NULL, caption TEXT, type TEXT, status TEXT NOT NULL DEFAULT '等待資料',
       importance TEXT, event_date TEXT, release_date TEXT, rumor TEXT, actual TEXT, result TEXT,
       source_url TEXT, expectation TEXT, confidence TEXT, notes TEXT,
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL
@@ -79,6 +79,11 @@ function open() {
       PRIMARY KEY (from_id, to_id), CHECK (from_id <> to_id)
     );
   `);
+  // 2026-12-10 新增 caption（標題下方的一行說明）。CREATE TABLE IF NOT EXISTS 不會改既有表，
+  // 舊資料庫要自己補欄位。
+  if (!db.prepare('PRAGMA table_info(events)').all().some(c => c.name === 'caption')) {
+    db.exec('ALTER TABLE events ADD COLUMN caption TEXT');
+  }
   seedIfEmpty();
   return db;
 }
@@ -98,7 +103,7 @@ function seedIfEmpty() {
   const t = createThesis({ title: '範例論點：範例公司需求放緩', status: '觀察中',
     notes: '（範例，可刪除）把支持或推翻這個論點的事件連到這裡。' });
   createEvent({
-    title: '範例公司 Rev MoM 僅 +3%（新聞）', type: '月營收', status: '等待資料', importance: '中',
+    title: '範例公司 11 月營收', caption: '新聞稱 Rev MoM 僅 +3%，等公司公告驗證', type: '月營收', status: '等待資料', importance: '中',
     event_date: isoDay(today), release_date: isoDay(later), rumor: 'MoM +3%',
     expectation: '偏空', confidence: '低',
     notes: TEMPLATES['月營收'],
