@@ -347,9 +347,16 @@ function viewTimeline(m) {
 
   // 刻度
   let head = '';
+  // 範圍常從月中開始。以前會在起點也標一個月份，但畫面會自動捲到今天，起點標籤的前半
+  // 被左側「事件」欄蓋住，只露出年份，看起來像兩個標籤疊在一起。所以起點不在月初時就不標，
+  // 改由第一個月初標籤帶上年份（整段範圍都沒有月初才標起點）。
+  let firstMonth = lo; while (firstMonth <= hi && ds(firstMonth).slice(8) !== '01') firstMonth++;
+  const showLo = ds(lo).slice(8) === '01' || firstMonth > hi;
   for (let d = lo; d <= hi; d++) {
     const s = ds(d), dow = new Date(d * 864e5).getUTCDay();
-    if (s.slice(8) === '01' || d === lo) head += '<span class="gmonth" style="left:' + X(d) + 'px">' + (+s.slice(5, 7)) + ' 月' + (s.slice(5, 7) === '01' || d === lo ? ' ' + s.slice(0, 4) : '') + '</span>';
+    const isMonth = s.slice(8) === '01', isLo = d === lo && showLo;
+    const withYear = s.slice(5, 7) === '01' || isLo || (d === firstMonth && !showLo);
+    if (isMonth || isLo) head += '<span class="gmonth" style="left:' + X(d) + 'px">' + (+s.slice(5, 7)) + ' 月' + (withYear ? ' ' + s.slice(0, 4) : '') + '</span>';
     if (ui.zoom === 'week' || (ui.zoom === 'month' && dow === 1)) head += '<span class="gday num" style="left:' + (X(d) + px / 2) + 'px">' + (+s.slice(8)) + '</span>';
   }
   let shade = '';
