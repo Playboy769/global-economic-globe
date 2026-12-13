@@ -13,6 +13,7 @@
 :root{
   --ink:#141414; --ink2:#4a4a47; --mute:#8a8a85; --line:#d9d8d3; --hair:#ebeae6; --paper:#fff;
   --accent:#b8321a;
+  --bar:#8c8b86; /* 時間軸「等待資料」長條，2026-12-13 使用者要求比墨色淺 */
   --up:#c62828; --down:#2e7d32; /* 利多紅、利空綠（台股慣例，2026-12-13 使用者指定） */
   --serif:"Calibri","Microsoft JhengHei","微軟正黑體",sans-serif;
   --sans:"Calibri","Microsoft JhengHei","微軟正黑體",sans-serif;
@@ -84,10 +85,10 @@ main{min-width:0;padding:32px 32px 80px 32px}
 .gday{position:absolute;top:24px;font-size:11px;line-height:20px;color:var(--mute);transform:translateX(-50%)}
 .gweekend{position:absolute;top:0;bottom:0;background:#f7f6f3}
 .bar{position:absolute;top:19px;height:22px;cursor:grab;touch-action:none}
-.bar.s0{background:var(--ink)}
+.bar.s0{background:var(--bar)}
 .bar.s1{background:var(--paper);border:1.5px solid var(--ink)}
 .bar.s2{background:var(--line)}
-.bar.point{width:2px!important;background:var(--ink)}
+.bar.point{width:2px!important;background:var(--bar)}
 .bar .h{position:absolute;top:0;bottom:0;width:8px;cursor:ew-resize}
 .bar .h.l{left:-4px}.bar .h.r{right:-4px}
 .bar.drag{opacity:.6}
@@ -422,7 +423,7 @@ function viewTimeline(m) {
   html += '<svg class="arrows" width="' + (280 + W) + '" height="' + H + '"><defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#8a8a85"/></marker></defs>'
     + '<g fill="none" stroke="#8a8a85" stroke-width="1" marker-end="url(#ah)">' + paths + '</g></svg>';
   html += '</div></div>';
-  html += '<div class="legend"><span><i style="background:var(--ink)"></i>等待資料</span><span><i style="border:1.5px solid var(--ink)"></i>資料已公布，待驗證</span><span><i style="background:var(--line)"></i>已結案</span>'
+  html += '<div class="legend"><span><i style="background:var(--bar)"></i>等待資料</span><span><i style="border:1.5px solid var(--ink)"></i>資料已公布，待驗證</span><span><i style="background:var(--line)"></i>已結案</span>'
     + '<span>拖拉長條移動日期，拖兩端改事件日或公布日 · 箭頭＝前因 → 後續</span></div>';
   m.insertAdjacentHTML('beforeend', html);
 
