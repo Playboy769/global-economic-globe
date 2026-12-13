@@ -2133,6 +2133,7 @@ Google 回呼卡在「Invalid or expired login request」，人被鎖在自己�
 - 2026-12-09 實測：未登入 → ofw → Google → 回到服務，一次成功，寫入／刪除／重載皆 200（gaoye 的「Invalid or expired login request」在這條流程沒有重現，成因仍未查明）。
 - 部署：`railway up --detach --service event-linkbook`（repo 根執行），service 變數 `RAILWAY_DOCKERFILE_PATH=projects/event-linkbook/Dockerfile`、`AUTH_SIGNING_SECRET`/`AUTHORIZED_EMAILS` 為跨服務引用；根 `.dockerignore` 已有 `!projects/event-linkbook`。
 - **方向欄位（2026-12-13）**：events 多一欄 `direction`，存「利多」「利空」或「利多,利空」（可複選，API 收陣列或逗號字串並正規化），空值＝中性；舊資料庫啟動時自動 `ALTER TABLE` 補欄，既有事件一律中性。時間軸分「▲ 利多／▼ 利空／— 中性」三段（空段不顯示，複選的事件兩段都出現，段內仍可依公司分組）。使用者指定**利多紅、利空綠**（`--up`/`--down`，台股慣例），這是「只用墨黑＋朱紅」設計規則的例外；其他頁（看板、行事曆、回顧）使用者沒選，刻意未加方向。
+- **區塊欄位（2026-12-13）**：events 另有 `block`（自由填的區塊名稱，例如「洗拿」＝群友觀點），有值的事件在時間軸**最上面**依名稱各自成段（◆ 標頭），**不再出現在**利多／利空／中性段，段內用 ▲▼ 標方向；空值照舊依方向分段。舊資料庫啟動時自動補欄。
 - ⚠️ **登入已關閉（2026-12-13，使用者要求，為了讓 Claude 直接用 API 寫入事件）**：service 變數 `REQUIRE_LOGIN=0`，現在知道網址的人都能讀寫。要恢復就刪掉該變數並重新部署。
 
 #### cosmetics-codex（日韓化妝品圖鑑，2026-09-03 新增）
