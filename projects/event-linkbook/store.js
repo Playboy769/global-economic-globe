@@ -27,10 +27,12 @@ const ENUMS = {
   confidence: ['高', '中', '低'],
   market: ['台股', '美股', '其他'],
   thesis_status: ['觀察中', '成立', '動搖', '失效'],
+  // 方向可多選（利多＋利空並存），存成逗號字串；空值＝中性。
+  direction: ['利多', '利空'],
 };
 
 const EVENT_FIELDS = ['title', 'caption', 'type', 'status', 'importance', 'event_date', 'release_date',
-  'rumor', 'actual', 'result', 'source_url', 'expectation', 'confidence', 'notes'];
+  'rumor', 'actual', 'result', 'source_url', 'expectation', 'confidence', 'notes', 'direction'];
 const COMPANY_FIELDS = ['name', 'ticker', 'market', 'industry', 'notes'];
 const THESIS_FIELDS = ['title', 'status', 'notes'];
 
@@ -83,6 +85,10 @@ function open() {
   // 舊資料庫要自己補欄位。
   if (!db.prepare('PRAGMA table_info(events)').all().some(c => c.name === 'caption')) {
     db.exec('ALTER TABLE events ADD COLUMN caption TEXT');
+  }
+  // 2026-12-13 新增 direction（利多／利空，可多選；空值＝中性）。既有事件一律留空＝中性。
+  if (!db.prepare('PRAGMA table_info(events)').all().some(c => c.name === 'direction')) {
+    db.exec('ALTER TABLE events ADD COLUMN direction TEXT');
   }
   seedIfEmpty();
   return db;
@@ -155,6 +161,12 @@ function validateEvent(o, isCreate) {
   checkEnum(o, 'confidence', ENUMS.confidence);
   checkDate(o, 'event_date');
   checkDate(o, 'release_date');
+  if (o.direction != null) {
+    // 接受陣列或逗號字串，正規化成固定順序的「利多,利空」子集合；全空就存 null（中性）。
+    const parts = String(o.direction).split(/[,，、]/).map(x => x.trim()).filter(Boolean);
+    for (const x of parts) if (!ENUMS.direction.includes(x)) throw badInput('direction 不是有效值');
+    o.direction = ENUMS.direction.filter(x => parts.includes(x)).join(',') || null;
+  }
   if (o.source_url != null && !/^https?:\/\//i.test(o.source_url)) throw badInput('來源連結需以 http(s):// 開頭');
 }
 
