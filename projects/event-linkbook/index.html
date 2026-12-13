@@ -75,6 +75,7 @@ main{min-width:0;padding:32px 32px 80px 32px}
 .grow.gsect{height:68px;border-bottom:1px solid var(--ink);align-items:stretch}
 .gsect .glabel{font:600 17px/24px var(--sans);cursor:default;padding-top:34px}
 .gsect .glabel span{font:12px var(--sans);color:var(--mute);margin-left:8px}
+.gsect.blk .glabel{color:var(--ink)} .dm{font-weight:400;margin-right:4px} .dm.up{color:var(--up)} .dm.down{color:var(--down)}
 .gsect.up .glabel{color:var(--up)} .gsect.down .glabel{color:var(--down)} .gsect.flat .glabel{color:var(--ink2)}
 .grow.up:not(.gsect) .glabel{box-shadow:inset 3px 0 0 var(--up)} .grow.down:not(.gsect) .glabel{box-shadow:inset 3px 0 0 var(--down)}
 .dirs{display:flex;gap:18px;padding:6px 0} .dirs label{display:flex;gap:6px;align-items:center;cursor:pointer}
@@ -256,6 +257,7 @@ const ds = n => { const d = new Date(n * 864e5); return d.getUTCFullYear() + '-'
 const md = s => s ? (+s.slice(5, 7)) + '/' + (+s.slice(8, 10)) : '';
 const byId = (list, id) => list.find(x => x.id === id);
 function dirsOf(e) { return e.direction ? e.direction.split(',').filter(Boolean) : []; }
+function dirMark(e) { return dirsOf(e).map(d => d === '利多' ? '<b class="dm up">▲</b>' : '<b class="dm down">▼</b>').join(''); }
 function companyNames(e) { return e.company_ids.map(id => (byId(DB.companies, id) || {}).name).filter(Boolean).join('、'); }
 function due(e) {
   // 距公布：回傳 { text, late }；結案或沒有公布日回 null
@@ -343,13 +345,17 @@ function viewTimeline(m) {
   const days = hi - lo + 1, W = days * px;
   const X = d => (d - lo) * px;
 
-  // 列：先依方向分三段（利多／利空／中性，空的段不顯示；同時標利多與利空的事件兩段都會出現），
+  // 列：有填「區塊」的事件先依區塊名稱各自成段（放最上面）；其餘依方向分三段
+  // （利多／利空／中性，空的段不顯示；同時標利多與利空的事件兩段都會出現）。
   // 段內可再依公司分組（同一事件連到兩家公司會在兩組各出現一次）
   const rows = [];
   const sortKey = e => e.release_date || e.event_date || '9999';
-  const SECTS = [['利多', 'up', '▲'], ['利空', 'down', '▼'], ['中性', 'flat', '—']];
-  for (const [name, cls, mark] of SECTS) {
-    const list = evs.filter(e => { const d = dirsOf(e); return name === '中性' ? !d.length : d.includes(name); });
+  const dirCls = e => { const d = dirsOf(e); return d.length === 1 ? (d[0] === '利多' ? 'up' : 'down') : ''; };
+  const blocks = [...new Set(evs.map(e => e.block).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+  const SECTS = blocks.map(b => [b, 'blk', '◆', e => e.block === b])
+    .concat([['利多', 'up', '▲', e => !e.block && dirsOf(e).includes('利多')], ['利空', 'down', '▼', e => !e.block && dirsOf(e).includes('利空')], ['中性', 'flat', '—', e => !e.block && !dirsOf(e).length]]);
+  for (const [name, cls, mark, test] of SECTS) {
+    const list = evs.filter(test);
     if (!list.length) continue;
     rows.push({ sect: mark + ' ' + name, cls, n: list.length });
     if (ui.group) {
@@ -358,9 +364,9 @@ function viewTimeline(m) {
       const keys = [...groups.keys()].sort((a, b) => (a ? (byId(DB.companies, a) || {}).name || '' : '￿').localeCompare(b ? (byId(DB.companies, b) || {}).name || '' : '￿', 'zh-Hant'));
       for (const k of keys) {
         rows.push({ group: k ? (byId(DB.companies, k) || {}).name : '未指定公司', n: groups.get(k).length });
-        for (const e of groups.get(k).sort((a, b) => sortKey(a).localeCompare(sortKey(b)))) rows.push({ e, cls });
+        for (const e of groups.get(k).sort((a, b) => sortKey(a).localeCompare(sortKey(b)))) rows.push({ e, cls: cls === 'blk' ? dirCls(e) : cls, blk: cls === 'blk' });
       }
-    } else for (const e of [...list].sort((a, b) => sortKey(a).localeCompare(sortKey(b)))) rows.push({ e, cls });
+    } else for (const e of [...list].sort((a, b) => sortKey(a).localeCompare(sortKey(b)))) rows.push({ e, cls: cls === 'blk' ? dirCls(e) : cls, blk: cls === 'blk' });
   }
 
   // 刻度
@@ -402,7 +408,7 @@ function viewTimeline(m) {
       if (d) bar += '<span class="blab' + (d.late ? ' late' : '') + '" style="left:' + X(b + 1) + 'px">' + d.text + '</span>';
       if (!ypos[e.id]) ypos[e.id] = { y: i, a: X(a), b: X(b + 1) };
     }
-    html += '<div class="grow ' + (r.cls || '') + '"><div class="glabel" data-open="' + e.id + '" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '"><span class="t">' + esc(e.title) + '</span><span class="s">' + esc(companyNames(e) || '未指定公司') + (e.caption ? ' · ' + esc(e.caption) : '') + (s == null ? ' · 未設日期' : '') + '</span></div>'
+    html += '<div class="grow ' + (r.cls || '') + '"><div class="glabel" data-open="' + e.id + '" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '"><span class="t">' + (r.blk ? dirMark(e) : '') + esc(e.title) + '</span><span class="s">' + esc(companyNames(e) || '未指定公司') + (e.caption ? ' · ' + esc(e.caption) : '') + (s == null ? ' · 未設日期' : '') + '</span></div>'
       + '<div class="gtrack" style="width:' + W + 'px">' + shade + bar + '</div></div>';
   });
   html += '<div class="today" style="left:' + (280 + X(today) + px / 2) + 'px"></div>';
@@ -685,13 +691,14 @@ function wireRel(root, key, source, chosen, labelOf) {
 }
 
 function openEvent(id, preset) {
-  const e = id ? byId(DB.events, id) : Object.assign({ title: '', caption: '', type: '新聞', status: '等待資料', importance: '中', event_date: todayStr(), release_date: '', rumor: '', actual: '', result: '', source_url: '', expectation: '', confidence: '', direction: '', notes: DB.templates['新聞'] || '', company_ids: [], thesis_ids: [], cause_ids: [], effect_ids: [] }, preset || {});
+  const e = id ? byId(DB.events, id) : Object.assign({ title: '', caption: '', type: '新聞', status: '等待資料', importance: '中', event_date: todayStr(), release_date: '', rumor: '', actual: '', result: '', source_url: '', expectation: '', confidence: '', direction: '', block: '', notes: DB.templates['新聞'] || '', company_ids: [], thesis_ids: [], cause_ids: [], effect_ids: [] }, preset || {});
   if (!e) return;
   const E = DB.enums;
   const html = fld('事件', '<input type="text" name="title" value="' + esc(e.title) + '" required placeholder="簡短，例：台積電 11 月營收">', 'big')
     + fld('說明', '<input type="text" name="caption" value="' + esc(e.caption || '') + '" placeholder="一句話補充，會顯示在標題下方">')
     + relPicker('company', '公司', null, null, 'company')
     + fld('方向（可複選，都不勾＝中性）', '<div class="dirs">' + [['利多', 'up', '▲'], ['利空', 'down', '▼']].map(d => '<label class="' + d[1] + '"><input type="checkbox" name="dir" value="' + d[0] + '"' + (dirsOf(e).includes(d[0]) ? ' checked' : '') + '>' + d[2] + ' ' + d[0] + '</label>').join('') + '</div>')
+    + fld('區塊（選填，例如「洗拿」；有填就在時間軸上獨立成段）', '<input type="text" name="block" list="blockList" value="' + esc(e.block || '') + '" placeholder="留空＝依利多／利空／中性分段"><datalist id="blockList">' + [...new Set(DB.events.map(x => x.block).filter(Boolean))].map(b => '<option value="' + esc(b) + '">').join('') + '</datalist>')
     + '<div class="pair">' + fld('類型', '<select name="type">' + opt(E.type, e.type, true) + '</select>') + fld('狀態', '<select name="status">' + opt(E.status, e.status) + '</select>') + '</div>'
     + '<div class="pair">' + fld('事件日', '<input type="date" name="event_date" value="' + esc(e.event_date || '') + '">') + fld('資料公布日', '<input type="date" name="release_date" value="' + esc(e.release_date || '') + '">') + '</div>'
     + '<div class="quick">公布日＝事件日 <button type="button" data-plus="7">＋7 天</button><button type="button" data-plus="10">＋10 天</button><button type="button" data-plus="30">＋30 天</button><button type="button" data-plus="90">＋90 天</button></div>'
@@ -707,7 +714,7 @@ function openEvent(id, preset) {
     async () => {
       const f = $('#dForm');
       const body = {};
-      for (const k of ['title', 'caption', 'type', 'status', 'event_date', 'release_date', 'rumor', 'actual', 'expectation', 'result', 'confidence', 'importance', 'source_url', 'notes']) body[k] = f.elements[k].value.trim() || null;
+      for (const k of ['title', 'caption', 'block', 'type', 'status', 'event_date', 'release_date', 'rumor', 'actual', 'expectation', 'result', 'confidence', 'importance', 'source_url', 'notes']) body[k] = f.elements[k].value.trim() || null;
       body.direction = [...f.querySelectorAll('input[name=dir]:checked')].map(x => x.value).join(',') || null;
       if (!body.title) throw new Error('事件名稱必填');
       if (body.event_date && body.release_date && body.release_date < body.event_date) throw new Error('資料公布日不能早於事件日');

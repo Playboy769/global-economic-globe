@@ -32,7 +32,7 @@ const ENUMS = {
 };
 
 const EVENT_FIELDS = ['title', 'caption', 'type', 'status', 'importance', 'event_date', 'release_date',
-  'rumor', 'actual', 'result', 'source_url', 'expectation', 'confidence', 'notes', 'direction'];
+  'rumor', 'actual', 'result', 'source_url', 'expectation', 'confidence', 'notes', 'direction', 'block'];
 const COMPANY_FIELDS = ['name', 'ticker', 'market', 'industry', 'notes'];
 const THESIS_FIELDS = ['title', 'status', 'notes'];
 
@@ -89,6 +89,11 @@ function open() {
   // 2026-12-13 新增 direction（利多／利空，可多選；空值＝中性）。既有事件一律留空＝中性。
   if (!db.prepare('PRAGMA table_info(events)').all().some(c => c.name === 'direction')) {
     db.exec('ALTER TABLE events ADD COLUMN direction TEXT');
+  }
+  // 2026-12-13 新增 block（自訂區塊名稱，例如「洗拿」）。有值的事件在時間軸上獨立成段，
+  // 不再出現在利多／利空／中性段；空值照舊依方向分段。
+  if (!db.prepare('PRAGMA table_info(events)').all().some(c => c.name === 'block')) {
+    db.exec('ALTER TABLE events ADD COLUMN block TEXT');
   }
   seedIfEmpty();
   return db;
@@ -161,6 +166,9 @@ function validateEvent(o, isCreate) {
   checkEnum(o, 'confidence', ENUMS.confidence);
   checkDate(o, 'event_date');
   checkDate(o, 'release_date');
+  if (o.block != null) {
+    o.block = String(o.block).trim().slice(0, 40) || null;
+  }
   if (o.direction != null) {
     // 接受陣列或逗號字串，正規化成固定順序的「利多,利空」子集合；全空就存 null（中性）。
     const parts = String(o.direction).split(/[,，、]/).map(x => x.trim()).filter(Boolean);
