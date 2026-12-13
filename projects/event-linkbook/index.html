@@ -62,20 +62,20 @@ main{min-width:0;padding:32px 32px 80px 32px}
 /* ── 時間軸（甘特） ── */
 .gantt{position:relative;overflow-x:auto;overflow-y:visible;border-top:1px solid var(--hair)}
 .gin{position:relative}
-.grow{display:flex;height:48px;border-bottom:1px solid var(--hair)}
+.grow{display:flex;height:60px;border-bottom:1px solid var(--hair)}
 .grow.ghead{height:48px;border-bottom:1px solid var(--line)}
-.grow.ggroup{height:40px;border-bottom:1px solid var(--line)}
-.glabel{position:sticky;left:0;z-index:3;background:var(--paper);flex:0 0 280px;width:280px;padding:4px 16px 4px 0;border-right:1px solid var(--line);overflow:hidden;cursor:pointer}
-.glabel .t{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:20px}
-.glabel .s{display:block;font-size:12px;line-height:20px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grow.ggroup{height:44px;border-bottom:1px solid var(--line)}
+.glabel{position:sticky;left:0;z-index:3;background:var(--paper);flex:0 0 280px;width:280px;padding:8px 16px 8px 14px;border-right:1px solid var(--line);overflow:hidden;cursor:pointer}
+.glabel .t{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:22px}
+.glabel .s{display:block;font-size:12px;line-height:18px;margin-top:2px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .glabel .s .late{color:var(--accent)}
-.ggroup .glabel{font:600 15px/32px var(--serif);cursor:default}
+.ggroup .glabel{font:600 15px/28px var(--sans);cursor:default}
 .ggroup .glabel span{font:12px var(--sans);color:var(--mute);margin-left:8px}
-.grow.gsect{height:40px;border-bottom:1px solid var(--ink)}
-.gsect .glabel{font:600 16px/32px var(--sans);cursor:default}
+.grow.gsect{height:68px;border-bottom:1px solid var(--ink);align-items:stretch}
+.gsect .glabel{font:600 17px/24px var(--sans);cursor:default;padding-top:34px}
 .gsect .glabel span{font:12px var(--sans);color:var(--mute);margin-left:8px}
 .gsect.up .glabel{color:var(--up)} .gsect.down .glabel{color:var(--down)} .gsect.flat .glabel{color:var(--ink2)}
-.grow.up .glabel{box-shadow:inset 3px 0 0 var(--up)} .grow.down .glabel{box-shadow:inset 3px 0 0 var(--down)}
+.grow.up:not(.gsect) .glabel{box-shadow:inset 3px 0 0 var(--up)} .grow.down:not(.gsect) .glabel{box-shadow:inset 3px 0 0 var(--down)}
 .dirs{display:flex;gap:18px;padding:6px 0} .dirs label{display:flex;gap:6px;align-items:center;cursor:pointer}
 .dirs .up{color:var(--up)} .dirs .down{color:var(--down)} .dirs input{accent-color:var(--ink)}
 .ghead .glabel{font-size:12px;color:var(--mute);line-height:40px;cursor:default}
@@ -83,7 +83,7 @@ main{min-width:0;padding:32px 32px 80px 32px}
 .gmonth{position:absolute;top:2px;font:600 13px/20px var(--serif);white-space:nowrap;padding-left:4px;border-left:1px solid var(--line)}
 .gday{position:absolute;top:24px;font-size:11px;line-height:20px;color:var(--mute);transform:translateX(-50%)}
 .gweekend{position:absolute;top:0;bottom:0;background:#f7f6f3}
-.bar{position:absolute;top:14px;height:20px;cursor:grab;touch-action:none}
+.bar{position:absolute;top:19px;height:22px;cursor:grab;touch-action:none}
 .bar.s0{background:var(--ink)}
 .bar.s1{background:var(--paper);border:1.5px solid var(--ink)}
 .bar.s2{background:var(--line)}
@@ -91,7 +91,7 @@ main{min-width:0;padding:32px 32px 80px 32px}
 .bar .h{position:absolute;top:0;bottom:0;width:8px;cursor:ew-resize}
 .bar .h.l{left:-4px}.bar .h.r{right:-4px}
 .bar.drag{opacity:.6}
-.blab{position:absolute;top:14px;font-size:12px;line-height:20px;white-space:nowrap;color:var(--ink2);pointer-events:none;padding-left:8px}
+.blab{position:absolute;top:20px;font-size:12px;line-height:20px;white-space:nowrap;color:var(--ink2);pointer-events:none;padding-left:8px}
 .blab.late{color:var(--accent)}
 .today{position:absolute;top:0;bottom:0;width:0;border-left:1px solid var(--accent);z-index:2;pointer-events:none}
 .todaylab{position:absolute;top:2px;font:600 11px/16px var(--sans);color:var(--accent);background:var(--paper);padding:0 4px;transform:translateX(-50%);z-index:4}
@@ -320,7 +320,7 @@ function render() {
 
 // ── 01 時間軸 ──
 const ZOOM = { week: 32, month: 10, quarter: 4 };
-const ROW = 48;
+const ROW = 60;
 function viewTimeline(m) {
   const evs = filtered().filter(e => ui.showClosed || e.status !== '已結案');
   m.innerHTML = headHtml('時間軸')
@@ -383,9 +383,9 @@ function viewTimeline(m) {
     + '<div class="grow ghead"><div class="glabel">事件</div><div class="gtrack" style="width:' + W + 'px">' + head
     + '<span class="todaylab" style="left:' + (X(today) + px / 2) + 'px">今天 ' + md(todayStr()) + '</span></div></div>';
   const ypos = {};
-  let top = 48; // 每列的上緣位置（分組列 40px、事件列 48px），給箭頭用
+  let top = 48; // 每列的上緣位置（段落列 68px、分組列 44px、事件列 60px），給箭頭用
   rows.forEach((r) => {
-    const i = top; top += (r.group != null || r.sect != null) ? 40 : ROW;
+    const i = top; top += r.sect != null ? 68 : r.group != null ? 44 : ROW;
     if (r.sect != null) { html += '<div class="grow gsect ' + r.cls + '"><div class="glabel">' + esc(r.sect) + '<span>' + r.n + ' 件</span></div><div class="gtrack" style="width:' + W + 'px"></div></div>'; return; }
     if (r.group != null) { html += '<div class="grow ggroup"><div class="glabel">' + esc(r.group) + '<span>' + r.n + ' 件</span></div><div class="gtrack" style="width:' + W + 'px"></div></div>'; return; }
     const e = r.e;
