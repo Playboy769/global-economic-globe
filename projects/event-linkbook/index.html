@@ -158,6 +158,32 @@ main{min-width:0;padding:32px 32px 80px 32px}
 .facts div{display:grid;grid-template-columns:72px 1fr;padding:8px 0;border-bottom:1px solid var(--hair)}
 .facts dt{color:var(--mute)}
 .prose{white-space:pre-wrap;color:var(--ink2);padding-top:16px}
+.prose.md{white-space:normal}
+.md{color:var(--ink2);line-height:1.75;overflow-wrap:anywhere}
+.md>:first-child{margin-top:0}
+.md h1,.md h2,.md h3,.md h4{color:var(--ink);font-weight:700;margin:18px 0 6px;line-height:1.4}
+.md h1{font-size:18px}.md h2{font-size:16px}.md h3{font-size:15px}.md h4{font-size:14px}
+.md p{margin:0 0 10px}
+.md ul,.md ol{margin:0 0 10px;padding-left:22px}
+.md li{margin:2px 0}
+.md strong{color:var(--ink);font-weight:700}
+.md a{color:var(--ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
+.md code{font-family:Consolas,monospace;font-size:.9em;background:var(--hair);padding:0 3px}
+.md pre{background:var(--hair);padding:8px 10px;overflow-x:auto;margin:0 0 10px}
+.md pre code{background:none;padding:0}
+.md blockquote{margin:0 0 10px;padding-left:12px;border-left:2px solid var(--line);color:var(--mute)}
+.md hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.md table{border-collapse:collapse;margin:0 0 10px;font-size:13px}
+.md th,.md td{border-bottom:1px solid var(--hair);padding:4px 10px 4px 0;text-align:left;vertical-align:top}
+.md th{color:var(--mute);font-weight:400;border-bottom-color:var(--line)}
+.md .ck{display:inline-block;width:1.3em;color:var(--mute)}
+.md .ck.on{color:var(--ink)}
+.md .todo{margin:2px 0}
+.md .mdempty{color:var(--mute)}
+.f.notes .mdtoggle{float:right;font-size:12px;color:var(--ink2);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
+.f.notes .mdview{display:none;border:1px solid var(--line);padding:10px 12px;margin-top:4px;min-height:120px;cursor:text;font-size:14px}
+.f.notes.showmd .mdview{display:block}
+.f.notes.showmd textarea{display:none}
 .linkbtn{font-size:13px;color:var(--ink2);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line)}
 
 /* ── 編輯抽屜（右側欄，細線分隔，無陰影） ── */
@@ -256,6 +282,75 @@ const dn = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 
 const ds = n => { const d = new Date(n * 864e5); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()); };
 const md = s => s ? (+s.slice(5, 7)) + '/' + (+s.slice(8, 10)) : '';
 const byId = (list, id) => list.find(x => x.id === id);
+// ── Markdown（筆記用；先跳脫再轉換，只產生白名單標籤） ──
+function mdInline(t) {
+  const codes = [];
+  t = esc(t).replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; });
+  t = t.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/(^|[\s(（])(https?:\/\/[^\s<)）]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/~~(.+?)~~/g, '<del>$1</del>')
+    .replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, '$1<em>$2</em>');
+  return t.replace(/\u0000(\d+)\u0000/g, (_, i) => '<code>' + codes[i] + '</code>');
+}
+function mdHtml(src) {
+  const L = String(src || '').replace(/\r\n?/g, '\n').split('\n');
+  let out = '', i = 0, para = [];
+  const flush = () => { if (para.length) { out += '<p>' + para.map(mdInline).join('<br>') + '</p>'; para = []; } };
+  const isList = l => /^\s*([-*+]|\d+[.)])\s+/.test(l);
+  const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+  while (i < L.length) {
+    const l = L[i];
+    if (/^\s*```/.test(l)) { flush(); const b = []; i++; while (i < L.length && !/^\s*```/.test(L[i])) b.push(L[i++]); i++; out += '<pre><code>' + esc(b.join('\n')) + '</code></pre>'; continue; }
+    if (!l.trim()) { flush(); i++; continue; }
+    let m;
+    if ((m = l.match(/^\s*(#{1,6})\s+(.*)$/))) { flush(); const n = Math.min(m[1].length, 4); out += '<h' + n + '>' + mdInline(m[2].replace(/\s+#+\s*$/, '')) + '</h' + n + '>'; i++; continue; }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { flush(); out += '<hr>'; i++; continue; }
+    if (/^\s*>/.test(l)) { flush(); const b = []; while (i < L.length && /^\s*>/.test(L[i])) b.push(L[i++].replace(/^\s*>\s?/, '')); out += '<blockquote>' + mdHtml(b.join('\n')) + '</blockquote>'; continue; }
+    if (l.includes('|') && i + 1 < L.length && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(L[i + 1])) {
+      flush(); const h = cells(l); i += 2; let rows = '';
+      while (i < L.length && L[i].includes('|') && L[i].trim()) { rows += '<tr>' + cells(L[i]).map(c => '<td>' + mdInline(c) + '</td>').join('') + '</tr>'; i++; }
+      out += '<table><thead><tr>' + h.map(c => '<th>' + mdInline(c) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table>'; continue;
+    }
+    if (isList(l)) {
+      flush(); const stack = [];
+      while (i < L.length && (isList(L[i]) || (L[i].trim() && /^\s{2,}/.test(L[i]) && stack.length))) {
+        const x = L[i];
+        if (!isList(x)) { out += '<br>' + mdInline(x.trim()); i++; continue; }
+        const mm = x.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
+        const ind = mm[1].replace(/\t/g, '  ').length, tag = /\d/.test(mm[2]) ? 'ol' : 'ul';
+        while (stack.length && ind < stack[stack.length - 1].ind) out += '</li></' + stack.pop().tag + '>';
+        if (stack.length && ind === stack[stack.length - 1].ind && tag !== stack[stack.length - 1].tag) out += '</li></' + stack.pop().tag + '>';
+        if (!stack.length || ind > stack[stack.length - 1].ind) { stack.push({ ind, tag }); out += '<' + tag + '><li>'; }
+        else out += '</li><li>';
+        let body = mm[3], ck = body.match(/^\[([ xX])\]\s+(.*)$/);
+        out += ck ? '<span class="ck' + (ck[1] === ' ' ? '' : ' on') + '">' + (ck[1] === ' ' ? '☐' : '☑') + '</span>' + mdInline(ck[2]) : mdInline(body);
+        i++;
+      }
+      while (stack.length) out += '</li></' + stack.pop().tag + '>';
+      continue;
+    }
+    // 沒有清單符號的「[ ] 待辦」行也當核取項
+    if ((m = l.match(/^\s*\[([ xX])\]\s+(.*)$/))) { flush(); out += '<div class="todo"><span class="ck' + (m[1] === ' ' ? '' : ' on') + '">' + (m[1] === ' ' ? '☐' : '☑') + '</span>' + mdInline(m[2]) + '</div>'; i++; continue; }
+    para.push(l.trim()); i++;
+  }
+  flush();
+  return out;
+}
+// 筆記欄：有內容時先顯示排版後的預覽，點一下（或按「編輯」）切到原始文字
+function notesFld(label, value) {
+  const has = !!String(value || '').trim();
+  return '<div class="f notes' + (has ? ' showmd' : '') + '"><span>' + label + '<button type="button" class="mdtoggle">' + (has ? '編輯' : '預覽') + '</button></span>'
+    + '<div class="md mdview" title="點一下編輯">' + mdHtml(value) + '</div>'
+    + '<textarea name="notes">' + esc(value || '') + '</textarea></div>';
+}
+function wireNotes(f) {
+  const box = f.querySelector('.f.notes'); if (!box) return;
+  const ta = box.querySelector('textarea'), view = box.querySelector('.mdview'), btn = box.querySelector('.mdtoggle');
+  const set = show => { if (show) view.innerHTML = mdHtml(ta.value) || '<p class="mdempty">（空白）</p>'; box.classList.toggle('showmd', show); btn.textContent = show ? '編輯' : '預覽'; if (!show) ta.focus(); };
+  btn.onclick = () => set(!box.classList.contains('showmd'));
+  view.onclick = ev => { if (!ev.target.closest('a')) set(false); };
+}
 function dirsOf(e) { return e.direction ? e.direction.split(',').filter(Boolean) : []; }
 function dirMark(e) { return dirsOf(e).map(d => d === '利多' ? '<b class="dm up">▲</b>' : '<b class="dm down">▼</b>').join(''); }
 function companyNames(e) { return e.company_ids.map(id => (byId(DB.companies, id) || {}).name).filter(Boolean).join('、'); }
@@ -583,7 +678,7 @@ function viewCompanies(m, id) {
     m.innerHTML = '<button class="back" onclick="location.hash=\'companies\'">← 全部公司</button>' + headHtmlSimple(c.name, (c.ticker || '') + (c.market ? ' · ' + c.market : ''))
       + '<div class="detail"><div><div class="sect"><h3>事件<span class="num">' + evs.length + '</span></h3>' + eventsTable(evs) + '</div></div>'
       + '<div><div class="sect"><h3>資料</h3><dl class="facts"><div><dt>代號</dt><dd>' + esc(c.ticker || '—') + '</dd></div><div><dt>市場</dt><dd>' + esc(c.market || '—') + '</dd></div><div><dt>產業</dt><dd>' + esc(c.industry || '—') + '</dd></div></dl>'
-      + (c.notes ? '<p class="prose">' + esc(c.notes) + '</p>' : '') + '<p style="padding-top:16px"><button class="linkbtn" id="cEdit">編輯公司</button>　<button class="linkbtn" id="cAddEv">為這家公司新增事件</button></p></div>'
+      + (c.notes ? '<div class="prose md">' + mdHtml(c.notes) + '</div>' : '') + '<p style="padding-top:16px"><button class="linkbtn" id="cEdit">編輯公司</button>　<button class="linkbtn" id="cAddEv">為這家公司新增事件</button></p></div>'
       + '<div class="sect"><h3>相關論點</h3>' + (ths.length ? ths.map(t => '<p style="padding:8px 0;border-bottom:1px solid var(--hair)"><a href="#theses/' + t.id + '">' + esc(t.title) + '</a></p>').join('') : '<p class="note">沒有。</p>') + '</div></div></div>';
     $('#cEdit').onclick = () => openCompany(id);
     $('#cAddEv').onclick = () => openEvent(null, { company_ids: [id] });
@@ -611,7 +706,7 @@ function viewTheses(m, id) {
     m.innerHTML = '<button class="back" onclick="location.hash=\'theses\'">← 全部論點</button>' + headHtmlSimple(t.title, t.status || '')
       + '<div class="detail"><div><div class="sect"><h3>事件<span class="num">' + evs.length + '</span></h3>' + eventsTable(evs) + '</div></div>'
       + '<div><div class="sect"><h3>命中率<span class="num">' + (s.rate == null ? '—' : s.rate + '%') + '</span></h3><dl class="facts"><div><dt>已驗證</dt><dd class="num">' + s.done + '</dd></div><div><dt>符合</dt><dd class="num">' + s.hit + '</dd></div><div><dt>進行中</dt><dd class="num">' + s.open + '</dd></div></dl>'
-      + (t.notes ? '<p class="prose">' + esc(t.notes) + '</p>' : '') + '<p style="padding-top:16px"><button class="linkbtn" id="tEdit">編輯論點</button>　<button class="linkbtn" id="tAddEv">為這個論點新增事件</button></p></div>'
+      + (t.notes ? '<div class="prose md">' + mdHtml(t.notes) + '</div>' : '') + '<p style="padding-top:16px"><button class="linkbtn" id="tEdit">編輯論點</button>　<button class="linkbtn" id="tAddEv">為這個論點新增事件</button></p></div>'
       + '<div class="sect"><h3>涉及公司</h3>' + (cos.length ? cos.map(c => '<p style="padding:8px 0;border-bottom:1px solid var(--hair)"><a href="#companies/' + c.id + '">' + esc(c.name) + '</a></p>').join('') : '<p class="note">沒有。</p>') + '</div></div></div>';
     $('#tEdit').onclick = () => openThesis(id);
     $('#tAddEv').onclick = () => openEvent(null, { thesis_ids: [id] });
@@ -631,6 +726,7 @@ let drawerSave = null, drawerDelete = null;
 function openDrawer(title, bodyHtml, onSave, onDelete) {
   $('#dTitle').textContent = title;
   $('#dForm').innerHTML = bodyHtml;
+  wireNotes($('#dForm'));
   $('#dErr').textContent = '';
   $('#dDelete').style.visibility = onDelete ? 'visible' : 'hidden';
   drawerSave = onSave; drawerDelete = onDelete;
@@ -709,7 +805,7 @@ function openEvent(id, preset) {
     + relPicker('thesis', '論點', null, null, 'thesis')
     + relPicker('cause', '前因事件（哪些事件導致這件）')
     + relPicker('effect', '後續事件（這件會引出哪些事件）')
-    + fld('筆記', '<textarea name="notes">' + esc(e.notes || '') + '</textarea>');
+    + notesFld('筆記', e.notes);
   openDrawer(id ? '編輯事件' : '新事件', html,
     async () => {
       const f = $('#dForm');
@@ -735,7 +831,7 @@ function openEvent(id, preset) {
   f.elements.type.addEventListener('change', () => {
     const cur = f.elements.notes.value.trim();
     const isTpl = !cur || Object.values(DB.templates).some(t => t.trim() === cur);
-    if (isTpl && DB.templates[f.elements.type.value]) f.elements.notes.value = DB.templates[f.elements.type.value];
+    if (isTpl && DB.templates[f.elements.type.value]) { f.elements.notes.value = DB.templates[f.elements.type.value]; const v = f.querySelector('.mdview'); if (v) v.innerHTML = mdHtml(f.elements.notes.value); }
   });
   f.querySelectorAll('[data-plus]').forEach(b => b.onclick = () => {
     const base = f.elements.event_date.value || todayStr();
@@ -748,7 +844,7 @@ function openCompany(id) {
   const html = fld('公司名稱', '<input type="text" name="name" value="' + esc(c.name) + '">', 'big')
     + '<div class="pair">' + fld('代號', '<input type="text" name="ticker" value="' + esc(c.ticker || '') + '">') + fld('市場', '<select name="market">' + opt(DB.enums.market, c.market, true) + '</select>') + '</div>'
     + fld('產業', '<input type="text" name="industry" value="' + esc(c.industry || '') + '">')
-    + fld('筆記', '<textarea name="notes">' + esc(c.notes || '') + '</textarea>');
+    + notesFld('筆記', c.notes);
   openDrawer(id ? '編輯公司' : '新增公司', html, async () => {
     const f = $('#dForm'); const body = {};
     for (const k of ['name', 'ticker', 'market', 'industry', 'notes']) body[k] = f.elements[k].value.trim() || null;
@@ -765,7 +861,7 @@ function openThesis(id) {
   const t = id ? byId(DB.theses, id) : { title: '', status: '觀察中', notes: '' };
   const html = fld('論點', '<input type="text" name="title" value="' + esc(t.title) + '">', 'big')
     + fld('狀態', '<select name="status">' + opt(DB.enums.thesis_status, t.status, true) + '</select>')
-    + fld('說明', '<textarea name="notes">' + esc(t.notes || '') + '</textarea>');
+    + notesFld('說明', t.notes);
   openDrawer(id ? '編輯論點' : '新增論點', html, async () => {
     const f = $('#dForm'); const body = {};
     for (const k of ['title', 'status', 'notes']) body[k] = f.elements[k].value.trim() || null;
