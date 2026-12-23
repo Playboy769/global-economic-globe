@@ -212,6 +212,12 @@ folder 一律 `globe-invest/app/<x>/index.html`。本地整站 `globe-invest-app
 > `git pull --rebase origin master` 再 push**，因為 daily data update workflow 幾乎
 > 每天都會先推一個新 commit，直接 push 必定被拒。
 >
+> ✅ **根因已查明（2026-12-23），下一段的推測作廢**：部署有觸發，但全部停在 `NEEDS_APPROVAL`
+> （`approvalReason = EXTERNAL_CONTRIBUTOR`）——每日 commit 的作者是 `github-actions[bot]`，Railway 視為外部貢獻者，
+> 要人工核准。查法：在 `twchips-report/` 跑 `railway deployment list` 與 `railway status --json`。當天已用
+> `railway redeploy --from-source -y` 恢復到 12/22 的資料；**每天自動更新的長期修法尚未定案**，在那之前會再停住。
+> 另外這個 GitHub repo 實際是**公開**的（2026-12-23 查 `gh api`），上表寫「私有」有誤。
+>
 > ⚠️ **Railway 的 GitHub 自動部署曾卡住（2026-10-21 發現）**：推上面這次暗色模式 commit 後
 > Railway 完全沒有觸發新部署；回頭查 GitHub Deployments API（`gh api repos/Playboy769/
 > twchips-report/deployments`）才發現**在那之前一天（2026-10-20 daily data update commit）
@@ -2136,7 +2142,7 @@ Google 回呼卡在「Invalid or expired login request」，人被鎖在自己�
 
 #### event-linkbook（事件連結本，2026-12-09 新增）
 
-`projects/event-linkbook/`：記錄「現在看到的消息、之後才能驗證」的事件（例：新聞說某公司 Rev MoM 只有 3%，十天後才公布）。六頁：時間軸（甘特，今天線、週/月/季、拖拉改日期、前因後果箭頭）、狀態看板（拖拉換欄）、行事曆、回顧（該回來看＋統計）、論點、垃圾桶。設計規則：白底、墨黑主色＋朱紅強調色（只用在今天/逾期/不符合）、字體全站 Calibri＋微軟正黑體（2026-12-10 使用者指定，取代原本的襯線標題；頁面大標題 30px 一般字重，CSP 只允許系統字體）、不用卡片/圓角/陰影/膠囊標籤。本地 `event-linkbook` :8201，資料庫導到 `projects/event-linkbook/.localdata/`（已 gitignore）。匯出入走頁面左下 JSON 連結（匯入是整批取代）。
+`projects/event-linkbook/`：記錄「現在看到的消息、之後才能驗證」的事件（例：新聞說某公司 Rev MoM 只有 3%，十天後才公布）。七頁：時間軸（甘特，今天線、週/月/季、拖拉改日期、前因後果箭頭）、狀態看板（拖拉換欄）、行事曆、回顧（該回來看＋統計）、論點、市場天氣、垃圾桶。設計規則：白底、墨黑主色＋朱紅強調色（只用在今天/逾期/不符合）、字體全站 Calibri＋微軟正黑體（2026-12-10 使用者指定，取代原本的襯線標題；頁面大標題 30px 一般字重，CSP 只允許系統字體）、不用卡片/圓角/陰影/膠囊標籤。本地 `event-linkbook` :8201，資料庫導到 `projects/event-linkbook/.localdata/`（已 gitignore）。匯出入走頁面左下 JSON 連結（匯入是整批取代）。
 
 - **登入**：下游服務標準做法（閘門照抄 gaoye，含迴圈斷路器）；正式環境預設強制登入，`REQUIRE_LOGIN=0` 可關。未登入的 `/api/*` 回 401 JSON、不跳轉，避免背景 fetch 跟著 302 進 ofw 的 OAuth 流程。六份 auth 副本（root、globe-invest、gaoye、event-linkbook、兩份 .py）的 `ALLOWED_ORIGINS`/`DEV_ORIGINS` 都已加入本服務。ofw `GATED_ORIGINS` 沒加（那只用於 Works 卡片預簽 token 與 iframe 預覽）。
 - ⚠️ **`article_db/auth.py`、`structural_holes/auth.py`、`globe-invest/auth.js` 只改了工作目錄、尚未 commit/推**——那三個 repo 另有無關的未提交改動，等整理後再一起推；目前它們不需要新網址即可運作。
@@ -2148,6 +2154,7 @@ Google 回呼卡在「Invalid or expired login request」，人被鎖在自己�
 - **區塊清單（2026-12-23）**：新表 `blocks`（id／name／position），時間軸工具列「＋ 新增區塊」，空區塊也顯示；標頭可加事件、上移／下移、改名、刪除（事件保留、回到方向段），點標題收合（存 localStorage）。`events.block` 仍存**名稱**，寫入沒見過的名稱會自動建區塊，所以直接打 API 填 `block` 的用法不變。API：`/api/blocks`、`POST /api/blocks/order` `{ids}`。
 - **時間軸全稱與時間分類（2026-12-23）**：左欄 400px（手機 170px，JS 的 `LW` 經 `--lw` 傳給 CSS），標題換行顯示全稱、列高隨之變動，所以前因後續箭頭改成排版後量 DOM 位置再畫；標題下只留公司名（說明在滑鼠提示與編輯抽屜）。每個區塊／方向段內**固定**分短期（≤30 天）／中期（31–90）／長期（>90），天數＝事件日到公布日的整段長度、**不是距今**；缺日期的歸「日期未填齊」。
 - **公司頁已移除（2026-12-23）**：連同「公司」篩選與「依公司分組」一起拿掉；`companies` 資料表、API 與事件的公司欄位都保留。改公司資料（代號／市場／產業／筆記）或刪除公司，在事件編輯抽屜點公司名就地展開（`editCompany`）。沒有公司的事件不顯示「未指定公司」，留空。
+- **市場天氣（2026-12-23，由 globe-invest 移入）**：`weather.js` 抓 Yahoo（非官方端點）四項指標（VIX、10年−3個月、HYG/IEF、LQD/IEF），對**每一天**算近 260 個交易日的壓力百分位，存 SQLite `weather` 表（不進匯出 JSON，可重抓；重抓失敗沿用舊值），`GET /api/weather` 最多每小時更新一次。時間軸日期刻度下方四條色帶（標項目名，不標「市場天氣」）、事件標題下的「事件日X → 公布日Y」（四項百分位平均，純文字）、選單「市場天氣」頁。休市日取前一交易日、未來日期留空；最早可回查 2026-01-07，之後逐日累積。globe-invest 的 `/market-weather` 路由與 OutsideFramework Works 卡片已**註解下架、檔案保留**（`app/MarketWeather/`、`globe-invest/app/market-weather/`）；`/api/market-weather` 沒動。
 - ⚠️ **登入已關閉（2026-12-13，使用者要求，為了讓 Claude 直接用 API 寫入事件）**：service 變數 `REQUIRE_LOGIN=0`，現在知道網址的人都能讀寫。要恢復就刪掉該變數並重新部署。
 
 #### cosmetics-codex（日韓化妝品圖鑑，2026-09-03 新增）
