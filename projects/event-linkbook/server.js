@@ -19,6 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const auth = require('./auth');
 const store = require('./store');
+const weather = require('./weather').create(store.open);
 
 const PORT = Number(process.env.PORT) || 8080;
 const ROOT = __dirname;
@@ -192,6 +193,7 @@ async function handleApi(req, res, pathname, email) {
   if (m !== 'GET' && !isSameOrigin(req)) return sendJSON(res, 403, { error: 'cross-site request refused' });
 
   if (pathname === '/api/all' && m === 'GET') return sendJSON(res, 200, Object.assign({ email }, store.all()));
+  if (pathname === '/api/weather' && m === 'GET') return sendJSON(res, 200, await weather.get());
   if (pathname === '/api/export' && m === 'GET') {
     const body = JSON.stringify(store.exportAll(), null, 2);
     const day = new Date().toISOString().slice(0, 10);

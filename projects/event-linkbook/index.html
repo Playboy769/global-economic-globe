@@ -17,6 +17,7 @@
   --up:#c62828; --down:#2e7d32; /* 利多紅、利空綠（台股慣例，2026-12-13 使用者指定） */
   --serif:"Calibri","Microsoft JhengHei","微軟正黑體",sans-serif;
   --sans:"Calibri","Microsoft JhengHei","微軟正黑體",sans-serif;
+  --w0:#eef2f5; --w1:#cfd9e1; --w2:#a3b4c2; --w3:#6b8296; --w4:#354a5e; /* 市場天氣：晴朗→暴風，刻意用藍灰避開紅綠 */
   --rail:232px; --drawer:440px;
 }
 *{box-sizing:border-box;margin:0;padding:0}
@@ -55,13 +56,14 @@ main{min-width:0;padding:32px 32px 80px 32px}
 .seg button{margin-right:12px;color:var(--mute)}
 .seg button[aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:1px}
 .tools select{border:0;border-bottom:1px solid var(--line);background:none;padding:0 4px 2px 0}
-.tools label{display:inline-flex;gap:6px;align-items:baseline;cursor:pointer}
+.tools label select{min-width:0;max-width:420px}
+.tools label{max-width:100%;display:inline-flex;gap:6px;align-items:baseline;cursor:pointer}
 .tools input[type=checkbox]{accent-color:var(--ink)}
 .empty{padding:64px 0;color:var(--mute);max-width:420px}
 .empty b{display:block;font:400 20px/28px var(--serif);color:var(--ink);margin-bottom:8px}
 
 /* ── 時間軸（甘特） ── */
-.gantt{position:relative;overflow-x:auto;overflow-y:visible;border-top:1px solid var(--hair)}
+.gantt{position:relative;overflow-x:auto;overflow-y:hidden;border-top:1px solid var(--hair)}
 .gin{position:relative}
 .grow{display:flex;min-height:60px;border-bottom:1px solid var(--hair)}
 .grow.ghead,.grow.ggroup,.grow.gsect{min-height:0}
@@ -103,6 +105,25 @@ main{min-width:0;padding:32px 32px 80px 32px}
 .legend{display:flex;flex-wrap:wrap;gap:4px 24px;font-size:12px;color:var(--mute);padding-top:16px}
 .legend span{white-space:nowrap}
 .legend i{display:inline-block;width:20px;height:10px;margin-right:8px;vertical-align:-1px}
+
+/* ── 市場天氣：時間軸色帶與天氣頁 ── */
+.grow.wx{min-height:0;height:24px;border-bottom:0}
+.grow.wx.last{height:32px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.wx .glabel{padding:0 16px 0 14px;font-size:12px;line-height:24px;color:var(--ink2);white-space:nowrap}
+.wx .glabel span{color:var(--mute);margin-left:8px}
+.wx .gtrack span{position:absolute;top:4px;height:16px}
+.w0{background:var(--w0)}.w1{background:var(--w1)}.w2{background:var(--w2)}.w3{background:var(--w3)}.w4{background:var(--w4)}
+.wxhead{padding:24px 0 32px;border-bottom:1px solid var(--line)}
+.wxhead b{display:block;font:600 32px/48px var(--sans)}
+.wxhead p{color:var(--ink2)}
+.wxgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 64px}
+.wxi{padding:24px 0;border-bottom:1px solid var(--hair)}
+.wxi h3{font:600 15px/24px var(--sans);display:flex;justify-content:space-between;gap:16px}
+.wxi h3 span{font-weight:400;font-size:13px;color:var(--ink2);white-space:nowrap}
+.wxi h3 i{display:inline-block;width:10px;height:10px;margin-right:8px}
+.wxi .v{font-size:28px;line-height:40px}
+.wxi svg{display:block;width:100%;height:56px;margin:8px 0}
+.wxi p{font-size:12px;line-height:20px;color:var(--mute)}
 
 /* ── 狀態（看板，純文字欄） ── */
 .board{display:grid;grid-template-columns:1.35fr 1fr .8fr;border-top:1px solid var(--hair)}
@@ -255,7 +276,7 @@ main{min-width:0;padding:32px 32px 80px 32px}
   .bact{width:max-content;white-space:nowrap;background:var(--paper)}
   .selecting .toast{bottom:160px}
   :root{--drawer:100vw}
-  .app{grid-template-columns:1fr}
+  .app{grid-template-columns:minmax(0,1fr)}
   .rail{position:static;height:auto;border-right:0;border-bottom:1px solid var(--ink);padding:20px 20px 12px;gap:12px}
   .mast h1{font-size:24px;line-height:32px}.mast p{display:none}
   .nav{flex-direction:row;overflow-x:auto;gap:16px}
@@ -264,7 +285,7 @@ main{min-width:0;padding:32px 32px 80px 32px}
   .railfoot{flex-direction:row;gap:16px;margin-top:0}
   main{padding:20px 20px 64px}
   .head h2{font-size:26px;line-height:36px}
-  .board,.review,.detail{grid-template-columns:1fr}
+  .board,.review,.detail,.wxgrid{grid-template-columns:1fr}
   .col+.col{border-left:0;padding-left:0}
   .cal .cell{min-height:72px}
 }
@@ -311,7 +332,7 @@ main{min-width:0;padding:32px 32px 80px 32px}
 // ── 狀態 ──
 const VIEWS = [
   ['timeline', '時間軸'], ['board', '狀態'], ['calendar', '行事曆'],
-  ['review', '回顧'], ['theses', '論點'], ['trash', '垃圾桶'],
+  ['review', '回顧'], ['theses', '論點'], ['weather', '市場天氣'], ['trash', '垃圾桶'],
 ];
 let DB = { companies: [], theses: [], events: [], blocks: [], trash: [], enums: {}, templates: {} };
 const ui = JSON.parse(localStorage.getItem('elb_ui') || '{}');
@@ -424,6 +445,50 @@ async function api(method, url, body) {
   if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
   return j;
 }
+// ── 市場天氣資料 ──
+// 等級門檻與原 Market Weather 頁相同（壓力百分位）。休市日取前一個交易日；未來日期沒有天氣。
+const WXL = [[20, '晴朗', '市場情緒平靜'], [40, '多雲時晴', '略偏謹慎但整體平穩'], [60, '陰天', '中性偏緊張'], [80, '降雨', '市場情緒偏緊張'], [101, '暴風', '壓力指標普遍位於高檔']];
+const wxLevel = pct => WXL.findIndex(l => pct < l[0]);
+let WX = null; // null＝載入中；{ error }＝抓不到
+async function loadWeather() {
+  try { WX = await api('GET', '/api/weather'); if (!WX.series.some(x => x.points.length)) WX = { error: true }; }
+  catch (e) { WX = { error: true }; }
+  // 天氣比事件晚到；使用者正在輸入區塊名稱或拖拉時不重畫，免得打斷
+  if (DB.enums.status && ['timeline', 'weather'].includes(route().view) && !$('.inl') && !$('.bar.drag')) { keepX = route().view === 'timeline'; render(); }
+}
+// 某指標在某天（含）以前最近一個交易日的值：[日期, 值, 百分位]；超過 10 天沒資料視為沒有
+function wxPoint(sr, day) {
+  if (day > todayStr()) return null;
+  const P = sr.points; let lo = 0, hi = P.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (P[m][0] <= day) lo = m + 1; else hi = m; }
+  const q = P[lo - 1];
+  return q && q[2] != null && dn(day) - dn(q[0]) <= 10 ? q : null;
+}
+function wxDay(day) { // 四項百分位的平均 → 當天天氣
+  if (!WX || WX.error || !day) return null;
+  const l = WX.series.map(x => wxPoint(x, day)).filter(Boolean);
+  if (!l.length) return null;
+  const pct = Math.round(l.reduce((a, q) => a + q[2], 0) / l.length);
+  return { pct, word: WXL[wxLevel(pct)][1] };
+}
+function wxText(e) {
+  const a = wxDay(e.event_date), b = e.release_date !== e.event_date ? wxDay(e.release_date) : null;
+  return [a && '事件日' + a.word, b && '公布日' + b.word].filter(Boolean).join(' → ');
+}
+const wxVal = v => Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2);
+function wxStrips(lo, hi, X, px, W) {
+  if (!WX || WX.error) return '';
+  const end = Math.min(hi, dn(todayStr()));
+  return WX.series.map((x, i) => {
+    let cells = '';
+    for (let d = lo; d <= end; d++) {
+      const day = ds(d), q = wxPoint(x, day); if (!q) continue;
+      cells += '<span class="w' + wxLevel(q[2]) + '" style="left:' + X(d) + 'px;width:' + px + 'px" title="' + esc(md(day) + '　' + x.name + ' ' + wxVal(q[1]) + '\n近一年 ' + q[2] + ' 百分位' + (q[0] !== day ? '\n（' + md(q[0]) + ' 收盤）' : '')) + '"></span>';
+    }
+    const n = wxPoint(x, todayStr());
+    return '<div class="grow wx' + (i === WX.series.length - 1 ? ' last' : '') + '"><div class="glabel" data-wx title="' + esc(x.label) + '">' + esc(x.name) + (n ? '<span class="num">' + wxVal(n[1]) + ' · ' + n[2] + ' 百分位</span>' : '') + '</div><div class="gtrack" style="width:' + W + 'px">' + cells + '</div></div>';
+  }).join('');
+}
 async function load() { DB = await api('GET', '/api/all'); render(); }
 
 function filtered() {
@@ -456,7 +521,7 @@ function render() {
   renderNav();
   const r = route();
   const m = $('#main');
-  const fn = { timeline: viewTimeline, board: viewBoard, calendar: viewCalendar, review: viewReview, theses: viewTheses, trash: viewTrash }[r.view];
+  const fn = { timeline: viewTimeline, board: viewBoard, calendar: viewCalendar, review: viewReview, theses: viewTheses, weather: viewWeather, trash: viewTrash }[r.view];
   m.innerHTML = '';
   fn(m, r.id);
   m.querySelectorAll('select[data-f]').forEach(s => s.addEventListener('change', () => { ui[s.dataset.f] = s.value; saveUi(); render(); }));
@@ -522,7 +587,27 @@ $('#bTrash').onclick = async () => { try { toast('已把 ' + await batch('trash'
   try { toast('已更新 ' + await batch('update', { [k]: v.slice(1) || null }) + ' 件'); } catch (e) { toast(e.message); paintSel(); }
 });
 
-// ── 06 垃圾桶 ──
+// ── 06 市場天氣 ──
+function viewWeather(m) {
+  if (!WX || WX.error) { m.innerHTML = headHtmlSimple('市場天氣', '') + '<div class="empty"><b>' + (WX ? '暫時抓不到資料' : '載入中…') + '</b>' + (WX ? '稍後重新整理再試一次。' : '') + '</div>'; return; }
+  const now = wxDay(todayStr());
+  const cur = WX.series.map(x => ({ x, q: wxPoint(x, todayStr()) }));
+  const worst = cur.filter(c => c.q).sort((a, b) => b.q[2] - a.q[2])[0];
+  const upd = WX.series.map(x => x.updated_at).filter(Boolean).sort()[0];
+  const spark = P => {
+    const v = P.map(p => p[1]), a = Math.min(...v), b = Math.max(...v), k = (b - a) || 1;
+    return '<svg viewBox="0 0 300 56" preserveAspectRatio="none" aria-hidden="true"><path d="' + v.map((y, i) => (i ? 'L' : 'M') + (i / (v.length - 1) * 300).toFixed(1) + ' ' + (3 + (1 - (y - a) / k) * 50).toFixed(1)).join('') + '" fill="none" stroke="var(--w4)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>'
+      + '<p class="num">近一年 ' + wxVal(a) + '–' + wxVal(b) + '</p>';
+  };
+  m.innerHTML = headHtmlSimple('市場天氣', '更新 ' + new Date(upd).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }))
+    + (now ? '<div class="wxhead"><b>' + now.word + '</b><p>四項指標平均在近一年 ' + now.pct + ' 百分位，' + WXL[wxLevel(now.pct)][2] + '。壓力最高的是' + esc(worst.x.label) + '（' + worst.q[2] + ' 百分位）。</p></div>' : '')
+    + '<div class="wxgrid">' + cur.map(({ x, q }) => '<section class="wxi"><h3>' + esc(x.label) + (q ? '<span><i class="w' + wxLevel(q[2]) + '"></i>近一年 ' + q[2] + ' 百分位</span>' : '') + '</h3>'
+      + (x.points.length > 1 ? '<div class="v num">' + (q ? wxVal(q[1]) : '—') + '</div>' + spark(x.points.slice(-260)) : '')
+      + '<p>' + esc(x.desc) + (q ? '最新資料日 ' + q[0] + '。' : '暫時沒有資料。') + (WX.failed.includes(x.name) ? '這次更新失敗，顯示上次的資料。' : '') + '</p></section>').join('') + '</div>'
+    + '<p class="legend">百分位越高＝壓力越大。資料來源：Yahoo Finance 公開報價，日期以美股交易日計。僅供參考，非投資建議。</p>';
+}
+
+// ── 07 垃圾桶 ──
 function viewTrash(m) {
   const L = DB.trash;
   m.innerHTML = headHtmlSimple('垃圾桶', L.length + ' 件') + '<div class="tools">' + (L.length ? '<button class="linkbtn" id="trAll">全部還原</button><button class="danger" id="trPurge">清空垃圾桶</button>' : '') + '<span class="lab">還原後，公司、論點與前因後續連結都會接回來</span></div>'
@@ -650,6 +735,7 @@ function viewTimeline(m) {
   let html = '<div class="gantt" id="gantt" style="--lw:' + LW + 'px"><div class="gin" style="width:' + (LW + W) + 'px">'
     + '<div class="grow ghead"><div class="glabel">事件</div><div class="gtrack" style="width:' + W + 'px">' + head
     + '<span class="todaylab" style="left:' + (X(today) + px / 2) + 'px">今天 ' + md(todayStr()) + '</span></div></div>';
+  html += wxStrips(lo, hi, X, px, W);
   const ypos = {};
   rows.forEach((r) => {
     if (r.sect != null) { html += '<div class="grow gsect ' + r.cls + '"><div class="glabel"><button class="sname" data-fold="' + r.key + '" aria-expanded="' + !r.fold + '" title="' + (r.fold ? '展開' : '收合') + '"><i>' + (r.fold ? '▸' : '▾') + '</i>' + esc(r.sect) + '</button><span>' + r.n + ' 件</span>' + (r.blk ? blockActs(r.blk) : '') + '</div><div class="gtrack" style="width:' + W + 'px"></div></div>'; return; }
@@ -667,13 +753,14 @@ function viewTimeline(m) {
       if (d) bar += '<span class="blab' + (d.late ? ' late' : '') + '" style="left:' + X(b + 1) + 'px">' + d.text + '</span>';
       if (!ypos[e.id]) ypos[e.id] = { a: X(a), b: X(b + 1) };
     }
-    html += '<div class="grow ' + (r.cls || '') + '"><div class="glabel" data-ev="' + e.id + '" data-open="' + e.id + '" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '"><span class="t">' + (r.blk ? dirMark(e) : '') + esc(e.title) + '</span><span class="s">' + [esc(companyNames(e)), s == null ? '未設日期' : ''].filter(Boolean).join(' · ') + '</span></div>'
+    html += '<div class="grow ' + (r.cls || '') + '"><div class="glabel" data-ev="' + e.id + '" data-open="' + e.id + '" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '"><span class="t">' + (r.blk ? dirMark(e) : '') + esc(e.title) + '</span><span class="s">' + [esc(companyNames(e)), wxText(e), s == null ? '未設日期' : ''].filter(Boolean).join(' · ') + '</span></div>'
       + '<div class="gtrack" style="width:' + W + 'px">' + shade + bar + '</div></div>';
   });
   html += '<div class="today" style="left:' + (LW + X(today) + px / 2) + 'px"></div>';
 
   html += '</div></div>';
   html += '<div class="legend"><span><i style="background:var(--bar)"></i>等待資料</span><span><i style="border:1.5px solid var(--ink)"></i>資料已公布，待驗證</span><span><i style="background:var(--line)"></i>已結案</span>'
+    + (WX && !WX.error ? '<span>' + WXL.map((l, i) => '<i class="w' + i + '" style="margin-right:0"></i>').join('') + '　指標壓力：低 → 高（近一年百分位）</span>' : '')
     + '<span>拖拉長條移動日期，拖兩端改事件日或公布日 · 箭頭＝前因 → 後續</span></div>';
   m.insertAdjacentHTML('beforeend', html);
 
@@ -697,6 +784,7 @@ function viewTimeline(m) {
   g.scrollLeft = stay ? lastX : Math.max(0, X(today) - 7 * px * (ui.zoom === 'quarter' ? 3 : 1) - 40);
   lastX = g.scrollLeft; g.onscroll = () => { lastX = g.scrollLeft; };
   wireBlocks(m);
+  g.querySelectorAll('[data-wx]').forEach(el => el.onclick = () => location.hash = 'weather');
   g.querySelectorAll('[data-open]').forEach(el => el.onclick = () => openEvent(el.dataset.open));
   g.querySelectorAll('.bar').forEach(el => wireDrag(el, px));
 }
@@ -1049,6 +1137,7 @@ $('#importFile').onchange = async ev => {
   } catch (e) { toast('匯入失敗：' + e.message); }
 };
 
+loadWeather();
 load().catch(e => { $('#main').innerHTML = '<div class="empty"><b>載入失敗</b>' + esc(e.message) + '</div>'; });
 </script>
 </body>

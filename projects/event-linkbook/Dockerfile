@@ -9,5 +9,6 @@ COPY projects/event-linkbook/index.html /app/index.html
 COPY projects/event-linkbook/server.js  /app/server.js
 COPY projects/event-linkbook/auth.js    /app/auth.js
 COPY projects/event-linkbook/store.js   /app/store.js
+COPY projects/event-linkbook/weather.js /app/weather.js
 EXPOSE 8080
 CMD ["node", "/app/server.js"]
