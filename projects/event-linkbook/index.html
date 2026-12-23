@@ -153,7 +153,7 @@ main{min-width:0;padding:32px 32px 80px 32px}
 .tbl tr.click:hover td{background:#f7f6f3}
 .meter{display:inline-block;height:6px;background:var(--ink);vertical-align:middle}
 
-/* ── 公司／論點詳細 ── */
+/* ── 論點詳細 ── */
 .back{font-size:13px;color:var(--mute);margin:16px 0 0}
 .detail{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:0 64px;padding-top:24px}
 .facts{font-size:13px}
@@ -207,6 +207,10 @@ main{min-width:0;padding:32px 32px 80px 32px}
 .rel .chosen{display:flex;flex-wrap:wrap;gap:2px 16px}
 .rel .chosen span{white-space:nowrap}
 .rel .chosen button{color:var(--mute);margin-left:4px}
+.rel .chosen button.coname{color:var(--ink);margin-left:0;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
+.coedit:not(:empty){border-left:2px solid var(--line);padding:0 0 8px 16px;margin-top:12px}
+.coedit textarea{min-height:72px}
+.coact{display:flex;gap:16px;padding-top:12px}.coact .danger{margin-left:auto}
 .rel input{width:100%;border:0;border-bottom:1px solid var(--line);padding:4px 0;outline:none;font-size:13px}
 .sugg{border-bottom:1px solid var(--line)}
 .sugg button{display:block;width:100%;text-align:left;font-size:13px;padding:4px 0;color:var(--ink2)}
@@ -307,13 +311,13 @@ main{min-width:0;padding:32px 32px 80px 32px}
 // ── 狀態 ──
 const VIEWS = [
   ['timeline', '時間軸'], ['board', '狀態'], ['calendar', '行事曆'],
-  ['review', '回顧'], ['companies', '公司'], ['theses', '論點'], ['trash', '垃圾桶'],
+  ['review', '回顧'], ['theses', '論點'], ['trash', '垃圾桶'],
 ];
 let DB = { companies: [], theses: [], events: [], blocks: [], trash: [], enums: {}, templates: {} };
 const ui = JSON.parse(localStorage.getItem('elb_ui') || '{}');
-ui.zoom = ui.zoom || 'month'; ui.showClosed = !!ui.showClosed; ui.group = !!ui.group;
-ui.company = ui.company || ''; ui.thesis = ui.thesis || ''; ui.collapsed = ui.collapsed || [];
-function saveUi() { localStorage.setItem('elb_ui', JSON.stringify({ zoom: ui.zoom, showClosed: ui.showClosed, group: ui.group, company: ui.company, thesis: ui.thesis, collapsed: ui.collapsed })); }
+ui.zoom = ui.zoom || 'month'; ui.showClosed = !!ui.showClosed;
+ui.thesis = ui.thesis || ''; ui.collapsed = ui.collapsed || [];
+function saveUi() { localStorage.setItem('elb_ui', JSON.stringify({ zoom: ui.zoom, showClosed: ui.showClosed, thesis: ui.thesis, collapsed: ui.collapsed })); }
 let calMonth = null;
 matchMedia('(max-width:860px)').addEventListener('change', () => { if (route().view === 'timeline') { keepX = true; render(); } });
 
@@ -408,8 +412,8 @@ function due(e) {
 }
 function dueHtml(e) { const d = due(e); return d ? '<span class="' + (d.late ? 'late' : '') + '">' + d.text + '</span>' : ''; }
 function sub(e) {
-  return [companyNames(e) || '未指定公司', e.type, e.release_date ? '公布 ' + md(e.release_date) : '', dueHtml(e)]
-    .filter(Boolean).map((x, i) => i === 3 ? x : esc(x)).join(' · ');
+  return [companyNames(e), e.type, e.release_date ? '公布 ' + md(e.release_date) : ''].map(esc).concat(dueHtml(e))
+    .filter(Boolean).join(' · ');
 }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 2400); }
 
@@ -424,7 +428,6 @@ async function load() { DB = await api('GET', '/api/all'); render(); }
 
 function filtered() {
   return DB.events.filter(e =>
-    (!ui.company || e.company_ids.includes(ui.company)) &&
     (!ui.thesis || e.thesis_ids.includes(ui.thesis)));
 }
 
@@ -445,16 +448,15 @@ function headHtml(title) {
     + '<div class="late"><b class="num">' + late.length + '</b> 件該回來看</div></div></div>';
 }
 function filterTools() {
-  const co = '<label><span class="lab">公司</span><select data-f="company"><option value="">全部</option>' + DB.companies.map(c => '<option value="' + c.id + '"' + (c.id === ui.company ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></label>';
   const th = '<label><span class="lab">論點</span><select data-f="thesis"><option value="">全部</option>' + DB.theses.map(t => '<option value="' + t.id + '"' + (t.id === ui.thesis ? ' selected' : '') + '>' + esc(t.title) + '</option>').join('') + '</select></label>';
-  return co + th;
+  return th;
 }
 
 function render() {
   renderNav();
   const r = route();
   const m = $('#main');
-  const fn = { timeline: viewTimeline, board: viewBoard, calendar: viewCalendar, review: viewReview, companies: viewCompanies, theses: viewTheses, trash: viewTrash }[r.view];
+  const fn = { timeline: viewTimeline, board: viewBoard, calendar: viewCalendar, review: viewReview, theses: viewTheses, trash: viewTrash }[r.view];
   m.innerHTML = '';
   fn(m, r.id);
   m.querySelectorAll('select[data-f]').forEach(s => s.addEventListener('change', () => { ui[s.dataset.f] = s.value; saveUi(); render(); }));
@@ -462,7 +464,7 @@ function render() {
   if (sel) paintSel(true);
 }
 
-// ── 選取模式（時間軸／狀態／行事曆／公司與論點的事件表） ──
+// ── 選取模式（時間軸／狀態／行事曆／論點的事件表） ──
 // 事件元素都帶 data-ev；進入選取模式後，在 #main 的捕獲階段攔下點擊改成勾選，各頁原本的
 // 點擊行為不必改。只有「目前畫面上看得到」的事件能被選：換篩選或收合後看不到的會自動取消，
 // 避免批次刪到沒看見的事件。
@@ -520,7 +522,7 @@ $('#bTrash').onclick = async () => { try { toast('已把 ' + await batch('trash'
   try { toast('已更新 ' + await batch('update', { [k]: v.slice(1) || null }) + ' 件'); } catch (e) { toast(e.message); paintSel(); }
 });
 
-// ── 07 垃圾桶 ──
+// ── 06 垃圾桶 ──
 function viewTrash(m) {
   const L = DB.trash;
   m.innerHTML = headHtmlSimple('垃圾桶', L.length + ' 件') + '<div class="tools">' + (L.length ? '<button class="linkbtn" id="trAll">全部還原</button><button class="danger" id="trPurge">清空垃圾桶</button>' : '') + '<span class="lab">還原後，公司、論點與前因後續連結都會接回來</span></div>'
@@ -587,15 +589,13 @@ function viewTimeline(m) {
     + '<div class="tools"><span class="seg"><span class="lab">刻度</span>'
     + [['week', '週'], ['month', '月'], ['quarter', '季']].map(z => '<button data-z="' + z[0] + '" aria-pressed="' + (ui.zoom === z[0]) + '">' + z[1] + '</button>').join('') + '</span>'
     + '<label><input type="checkbox" id="tClosed"' + (ui.showClosed ? ' checked' : '') + '>顯示已結案</label>'
-    + '<label><input type="checkbox" id="tGroup"' + (ui.group ? ' checked' : '') + '>依公司分組</label>'
     + filterTools() + '<span id="newBlockBox"><button class="linkbtn" id="newBlock">＋ 新增區塊</button></span>' + selBtn() + '</div>';
   const stay = keepX; keepX = false;
   wireBlocks(m);
   m.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { ui.zoom = b.dataset.z; saveUi(); render(); });
   $('#tClosed').onchange = e => { ui.showClosed = e.target.checked; saveUi(); render(); };
-  $('#tGroup').onchange = e => { ui.group = e.target.checked; saveUi(); render(); };
 
-  const unfiltered = !ui.company && !ui.thesis;
+  const unfiltered = !ui.thesis;
   if (!evs.length && !(unfiltered && DB.blocks.length)) { m.insertAdjacentHTML('beforeend', '<div class="empty"><b>目前沒有進行中的事件</b>按左側「＋ 新事件」或鍵盤 N 記下第一則消息。</div>'); return; }
 
   const px = ZOOM[ui.zoom];
@@ -607,11 +607,10 @@ function viewTimeline(m) {
 
   // 列：有填「區塊」的事件先依區塊名稱各自成段（放最上面）；其餘依方向分三段
   // （利多／利空／中性，空的段不顯示；同時標利多與利空的事件兩段都會出現）。
-  // 段內可再依公司分組（同一事件連到兩家公司會在兩組各出現一次）
   const rows = [];
   const sortKey = e => e.release_date || e.event_date || '9999';
   const dirCls = e => { const d = dirsOf(e); return d.length === 1 ? (d[0] === '利多' ? 'up' : 'down') : ''; };
-  // 區塊依使用者排的順序；空區塊也顯示，但套用公司／論點篩選時只留有事件的
+  // 區塊依使用者排的順序；空區塊也顯示，但套用論點篩選時只留有事件的
   const SECTS = DB.blocks.map(b => [b.name, 'blk', '◆', e => e.block === b.name, b])
     .concat([['利多', 'up', '▲', e => !e.block && dirsOf(e).includes('利多')], ['利空', 'down', '▼', e => !e.block && dirsOf(e).includes('利空')], ['中性', 'flat', '—', e => !e.block && !dirsOf(e).length]]);
   for (const [name, cls, mark, test, blk] of SECTS) {
@@ -621,16 +620,12 @@ function viewTimeline(m) {
     rows.push({ sect: mark + ' ' + name, cls, n: list.length, key, fold, blk });
     if (fold) continue;
     const push = l => { for (const e of [...l].sort((a, b) => sortKey(a).localeCompare(sortKey(b)))) rows.push({ e, cls: cls === 'blk' ? dirCls(e) : cls, blk: cls === 'blk' }); };
-    // 段內固定再分短期／中期／長期（缺日期的放最後）；有勾「依公司分組」時公司在時間之下
+    // 段內固定再分短期／中期／長期（缺日期的放最後）
     for (let t = 0; t <= SPANS.length; t++) {
       const part = list.filter(e => spanOf(e) === t);
       if (!part.length) continue;
       rows.push({ group: t < SPANS.length ? SPANS[t][0] : '日期未填齊', note: t < SPANS.length ? SPANS[t][1] : '', tm: true, n: part.length });
-      if (!ui.group) { push(part); continue; }
-      const groups = new Map();
-      for (const e of part) { const ks = e.company_ids.length ? e.company_ids : ['']; for (const k of ks) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); } }
-      const keys = [...groups.keys()].sort((a, b) => (a ? (byId(DB.companies, a) || {}).name || '' : '￿').localeCompare(b ? (byId(DB.companies, b) || {}).name || '' : '￿', 'zh-Hant'));
-      for (const k of keys) { rows.push({ group: k ? (byId(DB.companies, k) || {}).name : '未指定公司', n: groups.get(k).length }); push(groups.get(k)); }
+      push(part);
     }
   }
 
@@ -672,7 +667,7 @@ function viewTimeline(m) {
       if (d) bar += '<span class="blab' + (d.late ? ' late' : '') + '" style="left:' + X(b + 1) + 'px">' + d.text + '</span>';
       if (!ypos[e.id]) ypos[e.id] = { a: X(a), b: X(b + 1) };
     }
-    html += '<div class="grow ' + (r.cls || '') + '"><div class="glabel" data-ev="' + e.id + '" data-open="' + e.id + '" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '"><span class="t">' + (r.blk ? dirMark(e) : '') + esc(e.title) + '</span><span class="s">' + esc(companyNames(e) || '未指定公司') + (s == null ? ' · 未設日期' : '') + '</span></div>'
+    html += '<div class="grow ' + (r.cls || '') + '"><div class="glabel" data-ev="' + e.id + '" data-open="' + e.id + '" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '"><span class="t">' + (r.blk ? dirMark(e) : '') + esc(e.title) + '</span><span class="s">' + [esc(companyNames(e)), s == null ? '未設日期' : ''].filter(Boolean).join(' · ') + '</span></div>'
       + '<div class="gtrack" style="width:' + W + 'px">' + shade + bar + '</div></div>';
   });
   html += '<div class="today" style="left:' + (LW + X(today) + px / 2) + 'px"></div>';
@@ -811,7 +806,7 @@ function viewReview(m) {
   const t = dn(todayStr());
   const late = DB.events.filter(e => e.status !== '已結案' && e.release_date && dn(e.release_date) <= t).sort((a, b) => a.release_date.localeCompare(b.release_date));
   const soon = DB.events.filter(e => e.status !== '已結案' && e.release_date && dn(e.release_date) > t && dn(e.release_date) <= t + 7).sort((a, b) => a.release_date.localeCompare(b.release_date));
-  const rowHtml = e => '<button class="r" data-id="' + e.id + '"><span><span>' + esc(e.title) + '</span><br><span class="s">' + esc(companyNames(e) || '未指定公司') + ' · ' + esc(e.status) + '</span></span><span class="s num">公布 ' + md(e.release_date) + '</span>' + dueHtml(e) + '</button>';
+  const rowHtml = e => '<button class="r" data-id="' + e.id + '"><span><span>' + esc(e.title) + '</span><br><span class="s">' + [companyNames(e), e.status].filter(Boolean).map(esc).join(' · ') + '</span></span><span class="s num">公布 ' + md(e.release_date) + '</span>' + dueHtml(e) + '</button>';
 
   const res = DB.enums.result.map(r => DB.events.filter(e => e.result === r).length);
   const tot = res.reduce((a, b) => a + b, 0);
@@ -840,40 +835,16 @@ function viewReview(m) {
   m.querySelectorAll('tr[data-th]').forEach(r => r.onclick = () => location.hash = 'theses/' + r.dataset.th);
 }
 
-// ── 05 公司 ──
+// ── 事件表（論點頁用） ──
 function eventsTable(list) {
   if (!list.length) return '<p class="empty" style="padding:24px 0">還沒有事件。</p>';
   return '<p style="padding-top:8px">' + selBtn() + '</p><table class="tbl"><thead><tr><th>事件</th><th>類型</th><th>狀態</th><th>公布日</th><th>結果</th></tr></thead><tbody>'
     + list.sort((a, b) => (b.release_date || '').localeCompare(a.release_date || '')).map(e => '<tr class="click" data-ev="' + e.id + '" data-id="' + e.id + '"><td>' + esc(e.title) + '</td><td>' + esc(e.type || '') + '</td><td>' + esc(e.status) + '<br><span style="font-size:12px">' + dueHtml(e) + '</span></td><td class="num">' + esc(e.release_date || '') + '</td><td>' + (e.result === '不符合' ? '<span style="color:var(--accent)">不符合</span>' : esc(e.result || '')) + '</td></tr>').join('')
     + '</tbody></table>';
 }
-function viewCompanies(m, id) {
-  if (id) {
-    const c = byId(DB.companies, id);
-    if (!c) { location.hash = 'companies'; return; }
-    const evs = DB.events.filter(e => e.company_ids.includes(id));
-    const ths = DB.theses.filter(t => evs.some(e => e.thesis_ids.includes(t.id)));
-    m.innerHTML = '<button class="back" onclick="location.hash=\'companies\'">← 全部公司</button>' + headHtmlSimple(c.name, (c.ticker || '') + (c.market ? ' · ' + c.market : ''))
-      + '<div class="detail"><div><div class="sect"><h3>事件<span class="num">' + evs.length + '</span></h3>' + eventsTable(evs) + '</div></div>'
-      + '<div><div class="sect"><h3>資料</h3><dl class="facts"><div><dt>代號</dt><dd>' + esc(c.ticker || '—') + '</dd></div><div><dt>市場</dt><dd>' + esc(c.market || '—') + '</dd></div><div><dt>產業</dt><dd>' + esc(c.industry || '—') + '</dd></div></dl>'
-      + (c.notes ? '<div class="prose md">' + mdHtml(c.notes) + '</div>' : '') + '<p style="padding-top:16px"><button class="linkbtn" id="cEdit">編輯公司</button>　<button class="linkbtn" id="cAddEv">為這家公司新增事件</button></p></div>'
-      + '<div class="sect"><h3>相關論點</h3>' + (ths.length ? ths.map(t => '<p style="padding:8px 0;border-bottom:1px solid var(--hair)"><a href="#theses/' + t.id + '">' + esc(t.title) + '</a></p>').join('') : '<p class="note">沒有。</p>') + '</div></div></div>';
-    $('#cEdit').onclick = () => openCompany(id);
-    $('#cAddEv').onclick = () => openEvent(null, { company_ids: [id] });
-    m.querySelectorAll('tr[data-id]').forEach(r => r.onclick = () => openEvent(r.dataset.id));
-    return;
-  }
-  m.innerHTML = headHtml('公司') + '<div class="tools"><button class="linkbtn" id="cNew">＋ 新增公司</button></div>'
-    + (DB.companies.length ? '<table class="tbl"><thead><tr><th>公司</th><th>代號</th><th>市場</th><th>產業</th><th class="r">事件</th><th class="r">進行中</th><th class="r">該回來看</th></tr></thead><tbody>'
-      + DB.companies.map(c => { const l = DB.events.filter(e => e.company_ids.includes(c.id)); const o = l.filter(e => e.status !== '已結案'); const lt = o.filter(e => e.release_date && dn(e.release_date) <= dn(todayStr())).length;
-        return '<tr class="click" data-c="' + c.id + '"><td>' + esc(c.name) + '</td><td class="num">' + esc(c.ticker || '') + '</td><td>' + esc(c.market || '') + '</td><td>' + esc(c.industry || '') + '</td><td class="r num">' + l.length + '</td><td class="r num">' + o.length + '</td><td class="r num"' + (lt ? ' style="color:var(--accent)"' : '') + '>' + lt + '</td></tr>'; }).join('') + '</tbody></table>'
-      : '<div class="empty"><b>還沒有公司</b>新增事件時輸入公司名稱也會一併建立。</div>');
-  $('#cNew').onclick = () => openCompany(null);
-  m.querySelectorAll('tr[data-c]').forEach(r => r.onclick = () => location.hash = 'companies/' + r.dataset.c);
-}
 function headHtmlSimple(title, meta) { return '<div class="head"><h2>' + esc(title) + '</h2><div class="meta">' + esc(meta) + '</div></div>'; }
 
-// ── 06 論點 ──
+// ── 05 論點 ──
 function viewTheses(m, id) {
   if (id) {
     const t = byId(DB.theses, id);
@@ -885,7 +856,7 @@ function viewTheses(m, id) {
       + '<div class="detail"><div><div class="sect"><h3>事件<span class="num">' + evs.length + '</span></h3>' + eventsTable(evs) + '</div></div>'
       + '<div><div class="sect"><h3>命中率<span class="num">' + (s.rate == null ? '—' : s.rate + '%') + '</span></h3><dl class="facts"><div><dt>已驗證</dt><dd class="num">' + s.done + '</dd></div><div><dt>符合</dt><dd class="num">' + s.hit + '</dd></div><div><dt>進行中</dt><dd class="num">' + s.open + '</dd></div></dl>'
       + (t.notes ? '<div class="prose md">' + mdHtml(t.notes) + '</div>' : '') + '<p style="padding-top:16px"><button class="linkbtn" id="tEdit">編輯論點</button>　<button class="linkbtn" id="tAddEv">為這個論點新增事件</button></p></div>'
-      + '<div class="sect"><h3>涉及公司</h3>' + (cos.length ? cos.map(c => '<p style="padding:8px 0;border-bottom:1px solid var(--hair)"><a href="#companies/' + c.id + '">' + esc(c.name) + '</a></p>').join('') : '<p class="note">沒有。</p>') + '</div></div></div>';
+      + '<div class="sect"><h3>涉及公司</h3>' + (cos.length ? cos.map(c => '<p style="padding:8px 0;border-bottom:1px solid var(--hair)">' + esc(c.name) + '</p>').join('') : '<p class="note">沒有。</p>') + '</div></div></div>';
     $('#tEdit').onclick = () => openThesis(id);
     $('#tAddEv').onclick = () => openEvent(null, { thesis_ids: [id] });
     m.querySelectorAll('tr[data-id]').forEach(r => r.onclick = () => openEvent(r.dataset.id));
@@ -929,15 +900,16 @@ const fld = (label, inner, cls) => '<label class="f' + (cls ? ' ' + cls : '') + 
 
 // 關聯挑選器：已選項目以純文字列出（不做膠囊標籤），下方輸入框搜尋；可直接新建公司／論點
 function relPicker(key, label, source, chosen, creatable) {
-  return '<div class="f"><span>' + label + '</span><div class="rel" data-rel="' + key + '" data-create="' + (creatable || '') + '"><div class="chosen"></div><input type="text" placeholder="輸入以搜尋' + (creatable ? '或新增' : '') + '"><div class="sugg"></div></div></div>';
+  return '<div class="f"><span>' + label + '</span><div class="rel" data-rel="' + key + '" data-create="' + (creatable || '') + '"><div class="chosen"></div><input type="text" placeholder="輸入以搜尋' + (creatable ? '或新增' : '') + '"><div class="sugg"></div>' + (key === 'company' ? '<div class="coedit"></div>' : '') + '</div></div>';
 }
 function wireRel(root, key, source, chosen, labelOf) {
   const box = root.querySelector('[data-rel="' + key + '"]');
   const sel = [...chosen];
   const inp = box.querySelector('input'), sug = box.querySelector('.sugg');
   const draw = () => {
-    box.querySelector('.chosen').innerHTML = sel.map(id => { const x = source().find(s => s.id === id); return x ? '<span>' + esc(labelOf(x)) + '<button type="button" data-x="' + id + '" aria-label="移除">×</button></span>' : ''; }).join('');
+    box.querySelector('.chosen').innerHTML = sel.map(id => { const x = source().find(s => s.id === id); return x ? '<span>' + (key === 'company' ? '<button type="button" class="coname" data-ed="' + id + '" title="修改公司資料">' + esc(labelOf(x)) + '</button>' : esc(labelOf(x))) + '<button type="button" data-x="' + id + '" aria-label="移除">×</button></span>' : ''; }).join('');
     box.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { sel.splice(sel.indexOf(b.dataset.x), 1); draw(); });
+    box.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => editCompany(box, b.dataset.ed, gone => { if (gone) sel.splice(sel.indexOf(b.dataset.ed), 1); draw(); }));
   };
   const suggest = () => {
     const q = inp.value.trim().toLowerCase();
@@ -1018,22 +990,34 @@ function openEvent(id, preset) {
   });
 }
 
-function openCompany(id) {
-  const c = id ? byId(DB.companies, id) : { name: '', ticker: '', market: '台股', industry: '', notes: '' };
-  const html = fld('公司名稱', '<input type="text" name="name" value="' + esc(c.name) + '">', 'big')
-    + '<div class="pair">' + fld('代號', '<input type="text" name="ticker" value="' + esc(c.ticker || '') + '">') + fld('市場', '<select name="market">' + opt(DB.enums.market, c.market, true) + '</select>') + '</div>'
-    + fld('產業', '<input type="text" name="industry" value="' + esc(c.industry || '') + '">')
-    + notesFld('筆記', c.notes);
-  openDrawer(id ? '編輯公司' : '新增公司', html, async () => {
-    const f = $('#dForm'); const body = {};
-    for (const k of ['name', 'ticker', 'market', 'industry', 'notes']) body[k] = f.elements[k].value.trim() || null;
-    if (id) await api('PATCH', '/api/companies/' + id, body); else await api('POST', '/api/companies', body);
-    toast('已儲存');
-  }, id ? async () => {
-    const n = DB.events.filter(e => e.company_ids.includes(id)).length;
-    if (!confirm('刪除公司「' + c.name + '」？' + (n ? '它的 ' + n + ' 個事件會保留，只是不再連到這家公司。' : '') + '這個動作無法復原。')) return false;
-    await api('DELETE', '/api/companies/' + id); location.hash = 'companies'; toast('已刪除'); return true;
-  } : null);
+// 公司資料在事件抽屜內就地編輯（2026-12-23 起沒有公司頁）。欄位刻意不給 name，避免混進事件表單；
+// 不另開抽屜，正在編輯、尚未儲存的事件內容才不會不見。
+function editCompany(box, id, onDone) {
+  const c = byId(DB.companies, id); if (!c) return;
+  const inp = (k, label) => fld(label, '<input type="text" data-c="' + k + '" value="' + esc(c[k] || '') + '">');
+  const host = box.querySelector('.coedit');
+  host.innerHTML = inp('name', '公司名稱') + '<div class="pair">' + inp('ticker', '代號') + fld('市場', '<select data-c="market">' + opt(DB.enums.market, c.market, true) + '</select>') + '</div>'
+    + inp('industry', '產業') + fld('公司筆記', '<textarea data-c="notes">' + esc(c.notes || '') + '</textarea>')
+    + '<div class="coact"><button type="button" class="linkbtn" data-k="save">儲存公司</button><button type="button" class="linkbtn" data-k="no">取消</button><button type="button" class="danger" data-k="del">刪除公司</button></div>';
+  const close = () => { host.innerHTML = ''; };
+  const run = async fn => { try { $('#dErr').textContent = ''; await fn(); } catch (e) { $('#dErr').textContent = e.message; } };
+  const save = () => run(async () => {
+    const body = {}; host.querySelectorAll('[data-c]').forEach(x => { body[x.dataset.c] = x.value.trim() || null; });
+    await api('PATCH', '/api/companies/' + id, body); close(); await reload(); onDone(false); toast('已儲存公司');
+  });
+  host.querySelector('[data-k=save]').onclick = save;
+  host.querySelector('[data-k=no]').onclick = close;
+  host.querySelector('[data-k=del]').onclick = () => run(async () => {
+    const n = DB.events.concat(DB.trash).filter(e => e.company_ids.includes(id)).length;
+    if (!confirm('刪除公司「' + c.name + '」？' + (n ? '連到它的 ' + n + ' 個事件（含垃圾桶）會保留，只是不再標示這家公司。' : '') + '這個動作無法復原。')) return;
+    await api('DELETE', '/api/companies/' + id); close(); await reload(); onDone(true); toast('已刪除公司');
+  });
+  host.onkeydown = e => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'BUTTON') { e.preventDefault(); e.stopPropagation(); save(); }
+  };
+  host.querySelector('input').focus();
 }
 
 function openThesis(id) {
