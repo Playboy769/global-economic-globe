@@ -125,6 +125,20 @@ main{min-width:0;padding:32px 32px 80px 32px}
 .wxi svg{display:block;width:100%;height:56px;margin:8px 0}
 .wxi p{font-size:12px;line-height:20px;color:var(--mute)}
 
+/* ── 台指籌碼 ── */
+.pos{color:var(--up)}.neg{color:var(--down)}
+.cpnow{display:grid;grid-template-columns:1fr 1fr;gap:0 64px;padding-bottom:16px}
+.cpnow .tbl td{font-size:15px}.cpnow .tbl td.big{font-size:20px}
+.cpgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 64px}
+.cpc{padding:24px 0 16px;border-bottom:1px solid var(--hair);min-width:0}
+.cpc.wide{grid-column:1/-1}
+.cpc h3{font:600 15px/24px var(--sans);display:flex;justify-content:space-between;gap:16px}
+.cpc h3 span{font-weight:400;font-size:13px;color:var(--ink2);white-space:nowrap}
+.cpc svg{display:block;width:100%;margin:8px 0;overflow:visible;touch-action:pan-y}
+.cpc svg text{font:11px var(--sans);fill:var(--mute)}
+.cpc p{font-size:12px;line-height:20px;color:var(--mute)}
+.cphist{overflow-x:auto}.cphist .tbl{min-width:700px}.cphist .tbl{font-size:12px}.cphist .tbl td,.cphist .tbl th{padding:6px 4px 6px 0;white-space:nowrap}.cphist sup{color:var(--mute);margin-left:2px}
+
 /* ── 狀態（看板，純文字欄） ── */
 .board{display:grid;grid-template-columns:1.35fr 1fr .8fr;border-top:1px solid var(--hair)}
 .col{padding:24px 24px 48px 0;min-height:320px}
@@ -285,7 +299,7 @@ main{min-width:0;padding:32px 32px 80px 32px}
   .railfoot{flex-direction:row;gap:16px;margin-top:0}
   main{padding:20px 20px 64px}
   .head h2{font-size:26px;line-height:36px}
-  .board,.review,.detail,.wxgrid{grid-template-columns:1fr}
+  .board,.review,.detail,.wxgrid,.cpnow,.cpgrid{grid-template-columns:minmax(0,1fr)}
   .col+.col{border-left:0;padding-left:0}
   .cal .cell{min-height:72px}
 }
@@ -332,7 +346,7 @@ main{min-width:0;padding:32px 32px 80px 32px}
 // ── 狀態 ──
 const VIEWS = [
   ['timeline', '時間軸'], ['board', '狀態'], ['calendar', '行事曆'],
-  ['review', '回顧'], ['theses', '論點'], ['weather', '市場天氣'], ['trash', '垃圾桶'],
+  ['review', '回顧'], ['theses', '論點'], ['weather', '市場天氣'], ['chips', '台指籌碼'], ['trash', '垃圾桶'],
 ];
 let DB = { companies: [], theses: [], events: [], blocks: [], trash: [], enums: {}, templates: {} };
 const ui = JSON.parse(localStorage.getItem('elb_ui') || '{}');
@@ -489,6 +503,55 @@ function wxStrips(lo, hi, X, px, W) {
     return '<div class="grow wx' + (i === WX.series.length - 1 ? ' last' : '') + '"><div class="glabel" data-wx title="' + esc(x.label) + '">' + esc(x.name) + (n ? '<span class="num">' + wxVal(n[1]) + ' · ' + n[2] + ' 百分位</span>' : '') + '</div><div class="gtrack" style="width:' + W + 'px">' + cells + '</div></div>';
   }).join('');
 }
+// ── 台指籌碼資料 ──
+// 每列：[日期, 外資, 投信, 自營商, 微台%, 小台%, PC%, 波動率, 波動率是否估算]
+const CP = [
+  { i: 1, name: '外資未平倉', title: '外資台指期未平倉（口）', signed: true },
+  { i: 2, name: '投信未平倉', title: '投信台指期未平倉（口）', signed: true },
+  { i: 3, name: '自營商未平倉', title: '自營商台指期未平倉（口）', signed: true },
+  { i: 4, name: '微台多空指標', title: '微台多空指標', signed: true, pct: true, desc: '三大法人以外（多為散戶）的淨部位占全市場未平倉比重，正數為淨多單。' },
+  { i: 5, name: '小台多空指標', title: '小台多空指標', signed: true, pct: true, desc: '算法同微台，範圍是小型臺指。' },
+  { i: 6, name: 'P/C Ratio', title: 'PUT/CALL Ratio（未平倉）', pct: true, desc: '台指選擇權賣權未平倉 ÷ 買權未平倉。' },
+  { i: 7, name: '隱含波動度', title: '隱含波動度（臺指選擇權波動率指數）', pct: true, desc: '期交所依 VIX 公式編製。淺色為本站用結算價估算，因期交所只保留近四個月。' },
+];
+const CPN = 200;
+let CH = null; // null＝載入中；{ error }＝抓不到
+async function loadChips() {
+  try { CH = await api('GET', '/api/chips'); if (!CH.rows.length) CH = { error: true }; }
+  catch (e) { CH = { error: true }; }
+  if (!CH.error) for (const c of CP) { const v = CH.rows.slice(-CPN).map(r => r[c.i]).filter(x => x != null); c.max = Math.max(...v.map(Math.abs)); c.sorted = v.slice().sort((a, b) => a - b); }
+  if (DB.enums.status && ['timeline', 'chips'].includes(route().view) && !$('.inl') && !$('.bar.drag')) { keepX = route().view === 'timeline'; render(); }
+}
+// 某天（含）以前最近一個交易日那列；早於資料起點、未來日期、超過 14 天（春節）沒資料都視為沒有
+function cpRow(day) {
+  if (!CH || CH.error || !day || day > todayStr()) return null;
+  const R = CH.rows; let lo = 0, hi = R.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (R[m][0] <= day) lo = m + 1; else hi = m; }
+  const r = R[lo - 1];
+  return r && dn(day) - dn(r[0]) <= 14 ? r : null;
+}
+const cpFmt = (c, v) => v == null ? '—' : c.pct ? v.toFixed(2) + '%' : v.toLocaleString('en-US');
+const cpCls = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
+const cpPct = (c, v) => Math.round(c.sorted.filter(x => x <= v).length / c.sorted.length * 100);
+function cpText(e) {
+  const a = cpRow(e.event_date), b = e.release_date !== e.event_date ? cpRow(e.release_date) : null;
+  const t = [a, b].filter(r => r && r[1] != null).map(r => cpFmt(CP[0], r[1]));
+  return t.length ? '外資 ' + t.join(' → ') : '';
+}
+function cpStrips(lo, hi, X, px, W) {
+  if (!CH || CH.error || ui.hideChips) return '';
+  const end = Math.min(hi, dn(todayStr())), L = [CP[0], CP[3], CP[4], CP[5], CP[6]], now = CH.rows.at(-1);
+  return L.map((c, k) => {
+    let cells = '';
+    for (let d = Math.max(lo, dn(CH.rows[0][0])); d <= end; d++) {
+      const day = ds(d), r = cpRow(day), v = r && r[c.i]; if (v == null) continue;
+      // 有正負的用紅綠深淺（相對近 200 天最大值），沒有正負的用藍灰五級（近 200 天百分位）
+      const st = c.signed ? 'background:var(--' + (v < 0 ? 'down' : 'up') + ');opacity:' + (0.12 + 0.88 * Math.min(1, Math.abs(v) / c.max)).toFixed(2) + ';' : '';
+      cells += '<span class="' + (c.signed ? '' : 'w' + wxLevel(cpPct(c, v))) + '" style="' + st + 'left:' + X(d) + 'px;width:' + px + 'px" title="' + esc(md(day) + '　' + c.name + ' ' + cpFmt(c, v) + (c.i === 7 && r[8] ? '（估算）' : '') + (r[0] !== day ? '\n（' + md(r[0]) + ' 資料）' : '')) + '"></span>';
+    }
+    return '<div class="grow wx' + (k === L.length - 1 ? ' last' : '') + '"><div class="glabel" data-cp title="' + esc(c.title) + '">' + esc(c.name) + '<span class="num">' + cpFmt(c, now[c.i]) + '</span></div><div class="gtrack" style="width:' + W + 'px">' + cells + '</div></div>';
+  }).join('');
+}
 async function load() { DB = await api('GET', '/api/all'); render(); }
 
 function filtered() {
@@ -521,7 +584,7 @@ function render() {
   renderNav();
   const r = route();
   const m = $('#main');
-  const fn = { timeline: viewTimeline, board: viewBoard, calendar: viewCalendar, review: viewReview, theses: viewTheses, weather: viewWeather, trash: viewTrash }[r.view];
+  const fn = { timeline: viewTimeline, board: viewBoard, calendar: viewCalendar, review: viewReview, theses: viewTheses, weather: viewWeather, chips: viewChips, trash: viewTrash }[r.view];
   m.innerHTML = '';
   fn(m, r.id);
   m.querySelectorAll('select[data-f]').forEach(s => s.addEventListener('change', () => { ui[s.dataset.f] = s.value; saveUi(); render(); }));
@@ -607,7 +670,74 @@ function viewWeather(m) {
     + '<p class="legend">百分位越高＝壓力越大。資料來源：Yahoo Finance 公開報價，日期以美股交易日計。僅供參考，非投資建議。</p>';
 }
 
-// ── 07 垃圾桶 ──
+// ── 07 台指籌碼 ──
+let cpAll = false;
+function cpTicks(lo, hi) { // 三到六條好讀的刻度
+  const raw = (hi - lo) / 4 || 1, p = 10 ** Math.floor(Math.log10(raw)), s = [1, 2, 2.5, 5, 10].find(k => k * p >= raw) * p, out = [];
+  for (let v = Math.floor(lo / s) * s; v < hi + s * 0.999; v += s) out.push(+v.toFixed(6));
+  return out;
+}
+function cpChart(el, c, R) {
+  const W = Math.max(240, el.clientWidth), H = el.dataset.wide ? 240 : 168, L = 52, B = 20, T = 8;
+  const v = R.map(r => r[c.i]), ok = v.filter(x => x != null);
+  let lo = Math.min(...ok), hi = Math.max(...ok); if (c.signed) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  const tk = cpTicks(lo, hi); lo = tk[0]; hi = tk.at(-1);
+  const step = (W - L) / R.length, x = i => L + (i + 0.5) * step, y = n => T + (hi - n) / (hi - lo) * (H - T - B);
+  const lab = n => c.pct ? n + '%' : n.toLocaleString('en-US');
+  let g = tk.map(n => '<line x1="' + L + '" x2="' + W + '" y1="' + y(n).toFixed(1) + '" y2="' + y(n).toFixed(1) + '" stroke="var(--' + (n === 0 ? 'mute' : 'hair') + ')"/><text x="' + (L - 8) + '" y="' + (y(n) + 4).toFixed(1) + '" text-anchor="end">' + lab(n) + '</text>').join('');
+  let last = -99; // 每月第一個交易日標月份，太擠就跳過
+  R.forEach((r, i) => { if (i && r[0].slice(0, 7) !== R[i - 1][0].slice(0, 7) && x(i) - last > 36 && W - x(i) > 24) { last = x(i); g += '<text x="' + last.toFixed(1) + '" y="' + (H - 4) + '">' + Number(r[0].slice(5, 7)) + ' 月</text>'; } });
+  if (c.signed) v.forEach((n, i) => { if (n == null) return; const a = y(Math.max(n, 0)), b = y(Math.min(n, 0)); g += '<rect x="' + (x(i) - step * 0.38).toFixed(2) + '" width="' + (step * 0.76).toFixed(2) + '" y="' + a.toFixed(1) + '" height="' + Math.max(0.5, b - a).toFixed(1) + '" fill="var(--' + (n < 0 ? 'down' : 'up') + ')"/>'; });
+  else {
+    const line = (test, col) => { let d = '', on = false; v.forEach((n, i) => { if (n == null || !test(i)) { on = false; return; } d += (on ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(n).toFixed(1); on = true; }); return d ? '<path d="' + d + '" fill="none" stroke="var(--' + col + ')" stroke-width="1.5"/>' : ''; };
+    // 估算段多畫到第一個官方值，線才不會斷
+    g += c.i === 7 ? line(i => R[i][8] || (i && R[i - 1][8]), 'w2') + line(i => !R[i][8], 'w4') : line(() => true, 'w4');
+  }
+  el.innerHTML = '<svg height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(c.title) + '">' + g + '<line class="cur" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--ink)" visibility="hidden"/></svg>';
+  const svg = el.firstChild, cur = svg.querySelector('.cur'), out = el.parentNode.querySelector('h3 span'), rest = out.innerHTML;
+  svg.onpointermove = e => {
+    const i = Math.max(0, Math.min(R.length - 1, Math.floor((e.clientX - svg.getBoundingClientRect().left - L) / step)));
+    cur.setAttribute('x1', x(i)); cur.setAttribute('x2', x(i)); cur.setAttribute('visibility', 'visible');
+    out.textContent = R[i][0] + '　' + cpFmt(c, v[i]) + (c.i === 7 && R[i][8] ? '（估算）' : '');
+  };
+  svg.onpointerleave = () => { cur.setAttribute('visibility', 'hidden'); out.innerHTML = rest; };
+}
+function viewChips(m) {
+  if (!CH || CH.error) { m.innerHTML = headHtmlSimple('台指籌碼', '') + '<div class="empty"><b>' + (CH ? '暫時讀不到資料' : '載入中…') + '</b></div>'; return; }
+  const all = CH.rows, R = all.slice(-CPN), a = all.at(-1), b = all.at(-2) || [];
+  const sum = r => r[1] == null || r[2] == null || r[3] == null ? null : r[1] + r[2] + r[3];
+  const diff = (x, y) => x == null || y == null ? null : x - y;
+  const sg = v => '<td class="r num big ' + cpCls(v) + '">' + cpFmt(CP[0], v) + '</td>';
+  const chart = c => {
+    const n = c.sorted, v = a[c.i];
+    return '<section class="cpc' + (c.i === 1 ? ' wide' : '') + '"><h3>' + esc(c.title) + '<span class="num">' + cpFmt(c, v) + '</span></h3><div data-chart="' + c.i + '"' + (c.i === 1 ? ' data-wide="1"' : '') + '></div>'
+      + '<p>近 ' + R.length + ' 個交易日介於 ' + cpFmt(c, n[0]) + ' 與 ' + cpFmt(c, n.at(-1)) + (v == null ? '' : '，目前在第 ' + cpPct(c, v) + ' 百分位') + '。' + (c.desc || '') + '</p></section>';
+  };
+  const hist = () => {
+    const from = cpAll ? 0 : Math.max(0, all.length - 20);
+    return all.slice(from).map((r, k) => {
+      const p = all[from + k - 1] || [];
+      const pair = (x, y) => '<td class="r num ' + cpCls(diff(x, y)) + '">' + cpFmt(CP[0], diff(x, y)) + '</td><td class="r num ' + cpCls(x) + '">' + cpFmt(CP[0], x) + '</td>';
+      return '<tr><td class="num">' + r[0].slice(2).replace(/-/g, '/') + '</td>' + pair(r[1], p[1]) + pair(r[2], p[2]) + pair(r[3], p[3]) + pair(sum(r), sum(p))
+        + [3, 4, 5, 6].map(i => '<td class="r num">' + cpFmt(CP[i], r[CP[i].i]) + (i === 6 && r[8] ? '<sup>估</sup>' : '') + '</td>').join('') + '</tr>';
+    }).reverse().join('');
+  };
+  m.innerHTML = headHtmlSimple('台指籌碼', '資料日 ' + a[0])
+    + '<div class="cpnow"><table class="tbl"><thead><tr><th>三大法人台指期</th><th class="r">增減口數</th><th class="r">未平倉口數</th></tr></thead><tbody>'
+    + [['外資', 1], ['投信', 2], ['自營商', 3]].map(([n, i]) => '<tr><td>' + n + '</td>' + sg(diff(a[i], b[i])) + sg(a[i]) + '</tr>').join('') + '<tr><td>合計</td>' + sg(diff(sum(a), sum(b))) + sg(sum(a)) + '</tr></tbody></table>'
+    + '<table class="tbl"><thead><tr><th>期權觀測指標</th><th class="r">' + md(a[0]) + '</th><th class="r">前一交易日 ' + (b[0] ? md(b[0]) : '') + '</th></tr></thead><tbody>'
+    + CP.slice(3).map(c => '<tr><td>' + esc(c.name) + '</td><td class="r num big">' + cpFmt(c, a[c.i]) + '</td><td class="r num big">' + cpFmt(c, b[c.i]) + '</td></tr>').join('') + '</tbody></table></div>'
+    + '<div class="cpgrid">' + CP.map(chart).join('') + '</div>'
+    + '<div class="sect"><h3>逐日資料</h3></div><div class="cphist"><table class="tbl"><thead><tr><th>日期</th>' + ['外資', '投信', '自營商', '合計'].map(n => '<th class="r">' + n + '增減</th><th class="r">未平倉</th>').join('') + '<th class="r">微台</th><th class="r">小台</th><th class="r">P/C</th><th class="r">波動度</th></tr></thead><tbody id="cpBody">' + hist() + '</tbody></table></div>'
+    + '<div class="tools"><button class="linkbtn" id="cpMore">' + (cpAll ? '只看最近 20 天' : '顯示全部 ' + all.length + ' 天') + '</button></div>'
+    + '<p class="legend">資料來源：臺灣期貨交易所（經 FinMind 公開 API），交易日下午三點後自動更新。增減＝未平倉與前一交易日的差。僅供參考，非投資建議。</p>';
+  const draw = () => m.querySelectorAll('[data-chart]').forEach(el => cpChart(el, CP[el.dataset.chart - 1], R));
+  draw();
+  onresize = () => { if (route().view === 'chips') draw(); };
+  $('#cpMore').onclick = () => { cpAll = !cpAll; $('#cpBody').innerHTML = hist(); $('#cpMore').textContent = cpAll ? '只看最近 20 天' : '顯示全部 ' + all.length + ' 天'; };
+}
+
+// ── 08 垃圾桶 ──
 function viewTrash(m) {
   const L = DB.trash;
   m.innerHTML = headHtmlSimple('垃圾桶', L.length + ' 件') + '<div class="tools">' + (L.length ? '<button class="linkbtn" id="trAll">全部還原</button><button class="danger" id="trPurge">清空垃圾桶</button>' : '') + '<span class="lab">還原後，公司、論點與前因後續連結都會接回來</span></div>'
@@ -674,10 +804,12 @@ function viewTimeline(m) {
     + '<div class="tools"><span class="seg"><span class="lab">刻度</span>'
     + [['week', '週'], ['month', '月'], ['quarter', '季']].map(z => '<button data-z="' + z[0] + '" aria-pressed="' + (ui.zoom === z[0]) + '">' + z[1] + '</button>').join('') + '</span>'
     + '<label><input type="checkbox" id="tClosed"' + (ui.showClosed ? ' checked' : '') + '>顯示已結案</label>'
+    + '<label><input type="checkbox" id="tChips"' + (ui.hideChips ? '' : ' checked') + '>顯示籌碼</label>'
     + filterTools() + '<span id="newBlockBox"><button class="linkbtn" id="newBlock">＋ 新增區塊</button></span>' + selBtn() + '</div>';
   const stay = keepX; keepX = false;
   wireBlocks(m);
   m.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { ui.zoom = b.dataset.z; saveUi(); render(); });
+  $('#tChips').onchange = e => { ui.hideChips = !e.target.checked; saveUi(); keepX = true; render(); };
   $('#tClosed').onchange = e => { ui.showClosed = e.target.checked; saveUi(); render(); };
 
   const unfiltered = !ui.thesis;
@@ -735,7 +867,7 @@ function viewTimeline(m) {
   let html = '<div class="gantt" id="gantt" style="--lw:' + LW + 'px"><div class="gin" style="width:' + (LW + W) + 'px">'
     + '<div class="grow ghead"><div class="glabel">事件</div><div class="gtrack" style="width:' + W + 'px">' + head
     + '<span class="todaylab" style="left:' + (X(today) + px / 2) + 'px">今天 ' + md(todayStr()) + '</span></div></div>';
-  html += wxStrips(lo, hi, X, px, W);
+  html += wxStrips(lo, hi, X, px, W) + cpStrips(lo, hi, X, px, W);
   const ypos = {};
   rows.forEach((r) => {
     if (r.sect != null) { html += '<div class="grow gsect ' + r.cls + '"><div class="glabel"><button class="sname" data-fold="' + r.key + '" aria-expanded="' + !r.fold + '" title="' + (r.fold ? '展開' : '收合') + '"><i>' + (r.fold ? '▸' : '▾') + '</i>' + esc(r.sect) + '</button><span>' + r.n + ' 件</span>' + (r.blk ? blockActs(r.blk) : '') + '</div><div class="gtrack" style="width:' + W + 'px"></div></div>'; return; }
@@ -753,7 +885,7 @@ function viewTimeline(m) {
       if (d) bar += '<span class="blab' + (d.late ? ' late' : '') + '" style="left:' + X(b + 1) + 'px">' + d.text + '</span>';
       if (!ypos[e.id]) ypos[e.id] = { a: X(a), b: X(b + 1) };
     }
-    html += '<div class="grow ' + (r.cls || '') + '"><div class="glabel" data-ev="' + e.id + '" data-open="' + e.id + '" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '"><span class="t">' + (r.blk ? dirMark(e) : '') + esc(e.title) + '</span><span class="s">' + [esc(companyNames(e)), wxText(e), s == null ? '未設日期' : ''].filter(Boolean).join(' · ') + '</span></div>'
+    html += '<div class="grow ' + (r.cls || '') + '"><div class="glabel" data-ev="' + e.id + '" data-open="' + e.id + '" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '"><span class="t">' + (r.blk ? dirMark(e) : '') + esc(e.title) + '</span><span class="s">' + [esc(companyNames(e)), wxText(e), cpText(e), s == null ? '未設日期' : ''].filter(Boolean).join(' · ') + '</span></div>'
       + '<div class="gtrack" style="width:' + W + 'px">' + shade + bar + '</div></div>';
   });
   html += '<div class="today" style="left:' + (LW + X(today) + px / 2) + 'px"></div>';
@@ -784,6 +916,7 @@ function viewTimeline(m) {
   g.scrollLeft = stay ? lastX : Math.max(0, X(today) - 7 * px * (ui.zoom === 'quarter' ? 3 : 1) - 40);
   lastX = g.scrollLeft; g.onscroll = () => { lastX = g.scrollLeft; };
   wireBlocks(m);
+  g.querySelectorAll('[data-cp]').forEach(el => el.onclick = () => location.hash = 'chips');
   g.querySelectorAll('[data-wx]').forEach(el => el.onclick = () => location.hash = 'weather');
   g.querySelectorAll('[data-open]').forEach(el => el.onclick = () => openEvent(el.dataset.open));
   g.querySelectorAll('.bar').forEach(el => wireDrag(el, px));
@@ -1138,6 +1271,7 @@ $('#importFile').onchange = async ev => {
 };
 
 loadWeather();
+loadChips();
 load().catch(e => { $('#main').innerHTML = '<div class="empty"><b>載入失敗</b>' + esc(e.message) + '</div>'; });
 </script>
 </body>
