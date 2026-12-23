@@ -2126,7 +2126,7 @@ Google 回呼卡在「Invalid or expired login request」，人被鎖在自己�
 
 #### event-linkbook（事件連結本，2026-12-09 新增）
 
-`projects/event-linkbook/`：記錄「現在看到的消息、之後才能驗證」的事件（例：新聞說某公司 Rev MoM 只有 3%，十天後才公布）。六頁：時間軸（甘特，今天線、週/月/季、拖拉改日期、前因後果箭頭）、狀態看板（拖拉換欄）、行事曆、回顧（該回來看＋統計）、公司、論點。設計規則：白底、墨黑主色＋朱紅強調色（只用在今天/逾期/不符合）、字體全站 Calibri＋微軟正黑體（2026-12-10 使用者指定，取代原本的襯線標題；頁面大標題 30px 一般字重，CSP 只允許系統字體）、不用卡片/圓角/陰影/膠囊標籤。本地 `event-linkbook` :8201，資料庫導到 `projects/event-linkbook/.localdata/`（已 gitignore）。匯出入走頁面左下 JSON 連結（匯入是整批取代）。
+`projects/event-linkbook/`：記錄「現在看到的消息、之後才能驗證」的事件（例：新聞說某公司 Rev MoM 只有 3%，十天後才公布）。七頁：時間軸（甘特，今天線、週/月/季、拖拉改日期、前因後果箭頭）、狀態看板（拖拉換欄）、行事曆、回顧（該回來看＋統計）、公司、論點、垃圾桶。設計規則：白底、墨黑主色＋朱紅強調色（只用在今天/逾期/不符合）、字體全站 Calibri＋微軟正黑體（2026-12-10 使用者指定，取代原本的襯線標題；頁面大標題 30px 一般字重，CSP 只允許系統字體）、不用卡片/圓角/陰影/膠囊標籤。本地 `event-linkbook` :8201，資料庫導到 `projects/event-linkbook/.localdata/`（已 gitignore）。匯出入走頁面左下 JSON 連結（匯入是整批取代）。
 
 - **登入**：下游服務標準做法（閘門照抄 gaoye，含迴圈斷路器）；正式環境預設強制登入，`REQUIRE_LOGIN=0` 可關。未登入的 `/api/*` 回 401 JSON、不跳轉，避免背景 fetch 跟著 302 進 ofw 的 OAuth 流程。六份 auth 副本（root、globe-invest、gaoye、event-linkbook、兩份 .py）的 `ALLOWED_ORIGINS`/`DEV_ORIGINS` 都已加入本服務。ofw `GATED_ORIGINS` 沒加（那只用於 Works 卡片預簽 token 與 iframe 預覽）。
 - ⚠️ **`article_db/auth.py`、`structural_holes/auth.py`、`globe-invest/auth.js` 只改了工作目錄、尚未 commit/推**——那三個 repo 另有無關的未提交改動，等整理後再一起推；目前它們不需要新網址即可運作。
@@ -2134,6 +2134,8 @@ Google 回呼卡在「Invalid or expired login request」，人被鎖在自己�
 - 部署：`railway up --detach --service event-linkbook`（repo 根執行），service 變數 `RAILWAY_DOCKERFILE_PATH=projects/event-linkbook/Dockerfile`、`AUTH_SIGNING_SECRET`/`AUTHORIZED_EMAILS` 為跨服務引用；根 `.dockerignore` 已有 `!projects/event-linkbook`。
 - **方向欄位（2026-12-13）**：events 多一欄 `direction`，存「利多」「利空」或「利多,利空」（可複選，API 收陣列或逗號字串並正規化），空值＝中性；舊資料庫啟動時自動 `ALTER TABLE` 補欄，既有事件一律中性。時間軸分「▲ 利多／▼ 利空／— 中性」三段（空段不顯示，複選的事件兩段都出現，段內仍可依公司分組）。使用者指定**利多紅、利空綠**（`--up`/`--down`，台股慣例），這是「只用墨黑＋朱紅」設計規則的例外；其他頁（看板、行事曆、回顧）使用者沒選，刻意未加方向。
 - **區塊欄位（2026-12-13）**：events 另有 `block`（自由填的區塊名稱，例如「洗拿」＝群友觀點），有值的事件在時間軸**最上面**依名稱各自成段（◆ 標頭），**不再出現在**利多／利空／中性段，段內用 ▲▼ 標方向；空值照舊依方向分段。舊資料庫啟動時自動補欄。
+- **批次選取與垃圾桶（2026-12-23）**：時間軸／狀態／行事曆／公司與論點的事件表有「選取」鈕，進入選取模式後點事件＝勾選（Shift 連續選、「全選已結案」），底部批次列可移區塊／改狀態／改方向／移到垃圾桶。只選得到目前畫面上看得到的事件（篩選或收合後看不到的自動取消勾選）；事件元素一律帶 `data-ev`，新增頁面要支援選取就加這個屬性。**刪除事件（含 `DELETE /api/events/:id`）改成軟刪除**（`events.deleted_at`），在 07 垃圾桶還原或永久刪除，不會自動清空；`/api/all` 的 `events` 不含垃圾桶，另在 `trash`。批次 API：`POST /api/events/batch` `{ids, action: trash|restore|purge|update, patch}`。匯出 JSON 含垃圾桶與區塊。
+- **區塊清單（2026-12-23）**：新表 `blocks`（id／name／position），時間軸工具列「＋ 新增區塊」，空區塊也顯示；標頭可加事件、上移／下移、改名、刪除（事件保留、回到方向段），點標題收合（存 localStorage）。`events.block` 仍存**名稱**，寫入沒見過的名稱會自動建區塊，所以直接打 API 填 `block` 的用法不變。API：`/api/blocks`、`POST /api/blocks/order` `{ids}`。
 - ⚠️ **登入已關閉（2026-12-13，使用者要求，為了讓 Claude 直接用 API 寫入事件）**：service 變數 `REQUIRE_LOGIN=0`，現在知道網址的人都能讀寫。要恢復就刪掉該變數並重新部署。
 
 #### cosmetics-codex（日韓化妝品圖鑑，2026-09-03 新增）

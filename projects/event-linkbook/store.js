@@ -95,6 +95,14 @@ function open() {
   if (!db.prepare('PRAGMA table_info(events)').all().some(c => c.name === 'block')) {
     db.exec('ALTER TABLE events ADD COLUMN block TEXT');
   }
+  // 2026-12-23 新增 deleted_at（垃圾桶：有值＝在垃圾桶裡，可還原）與 blocks（區塊清單，
+  // 讓沒有事件的區塊也能存在、可排序）。events.block 仍存區塊「名稱」，寫入事件時沒見過的
+  // 名稱會自動建成區塊，所以直接打 API 填 block 的舊用法不變。
+  if (!db.prepare('PRAGMA table_info(events)').all().some(c => c.name === 'deleted_at')) {
+    db.exec('ALTER TABLE events ADD COLUMN deleted_at TEXT');
+  }
+  db.exec('CREATE TABLE IF NOT EXISTS blocks (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, position INTEGER NOT NULL, created_at TEXT NOT NULL)');
+  syncBlocks();
   seedIfEmpty();
   return db;
 }
@@ -183,6 +191,96 @@ function ids(list) {
   return [...new Set(list.map(String).filter(Boolean))];
 }
 
+// ── 區塊 ──
+function ensureBlock(name) {
+  const had = db.prepare('SELECT id FROM blocks WHERE name = ?').get(name);
+  if (had) return had.id;
+  const id = newId('bk');
+  const pos = db.prepare('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM blocks').get().p;
+  db.prepare('INSERT INTO blocks (id, name, position, created_at) VALUES (?, ?, ?, ?)').run(id, name, pos, now());
+  return id;
+}
+// 把事件上用到、但清單裡還沒有的區塊名稱補進 blocks（首次遷移、匯入舊檔時用）。
+function syncBlocks() {
+  db.prepare('SELECT DISTINCT block FROM events WHERE block IS NOT NULL AND block NOT IN (SELECT name FROM blocks)').all()
+    .map(r => r.block).sort((a, b) => a.localeCompare(b, 'zh-Hant')).forEach(ensureBlock);
+}
+function blockName(body) {
+  const name = String(body && body.name || '').trim().slice(0, 40);
+  if (!name) throw badInput('區塊名稱必填');
+  return name;
+}
+function createBlock(body) {
+  open();
+  const name = blockName(body);
+  if (db.prepare('SELECT 1 FROM blocks WHERE name = ?').get(name)) throw badInput('已經有「' + name + '」這個區塊');
+  return { id: ensureBlock(name) };
+}
+function getBlock(id) {
+  const b = db.prepare('SELECT * FROM blocks WHERE id = ?').get(id);
+  if (!b) { const e = new Error('找不到區塊'); e.status = 404; throw e; }
+  return b;
+}
+function updateBlock(id, body) {
+  open();
+  const name = blockName(body), old = getBlock(id);
+  if (db.prepare('SELECT 1 FROM blocks WHERE name = ? AND id <> ?').get(name, id)) throw badInput('已經有「' + name + '」這個區塊');
+  return tx(() => {
+    db.prepare('UPDATE blocks SET name = ? WHERE id = ?').run(name, id);
+    db.prepare('UPDATE events SET block = ? WHERE block = ?').run(name, old.name);
+    return { id };
+  });
+}
+// 刪區塊只清掉事件上的區塊名稱，事件本身保留，回到利多／利空／中性段。
+function removeBlock(id) {
+  open();
+  const old = getBlock(id);
+  return tx(() => {
+    db.prepare('UPDATE events SET block = NULL WHERE block = ?').run(old.name);
+    db.prepare('DELETE FROM blocks WHERE id = ?').run(id);
+    return { ok: true };
+  });
+}
+function orderBlocks(body) {
+  open();
+  const list = ids(body && body.ids);
+  if (!list) throw badInput('缺少 ids');
+  return tx(() => {
+    const st = db.prepare('UPDATE blocks SET position = ? WHERE id = ?');
+    list.forEach((id, i) => st.run(i + 1, id));
+    return { ok: true };
+  });
+}
+
+// ── 批次（事件） ──
+// action：trash 移到垃圾桶｜restore 還原｜purge 永久刪除（只刪已在垃圾桶的）｜update 改區塊／狀態／方向
+function batchEvents(body) {
+  open();
+  const list = ids(body && body.ids);
+  if (!list || !list.length) throw badInput('沒有選取事件');
+  let run;
+  if (body.action === 'trash') {
+    const st = db.prepare('UPDATE events SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL'), t = now();
+    run = id => st.run(t, id);
+  } else if (body.action === 'restore') {
+    const st = db.prepare('UPDATE events SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL');
+    run = id => st.run(id);
+  } else if (body.action === 'purge') {
+    const st = db.prepare('DELETE FROM events WHERE id = ? AND deleted_at IS NOT NULL');
+    run = id => st.run(id);
+  } else if (body.action === 'update') {
+    const data = clean(body.patch || {}, ['block', 'status', 'direction']);
+    validateEvent(data, false);
+    const keys = Object.keys(data);
+    if (!keys.length) throw badInput('沒有要修改的欄位');
+    if ('status' in data && !data.status) throw badInput('狀態不可空白');
+    const st = db.prepare('UPDATE events SET ' + keys.map(k => k + ' = ?').join(', ') + ', updated_at = ? WHERE id = ? AND deleted_at IS NULL'), t = now();
+    run = id => st.run(...keys.map(k => data[k]), t, id);
+    return tx(() => { if (data.block) ensureBlock(data.block); return { count: list.reduce((n, id) => n + Number(run(id).changes), 0) }; });
+  } else throw badInput('action 不是有效值');
+  return tx(() => ({ count: list.reduce((n, id) => n + Number(run(id).changes), 0) }));
+}
+
 // ── 寫入 ──
 function tx(fn) {
   db.exec('BEGIN');
@@ -205,13 +303,14 @@ function setRelations(eventId, body) {
   }
   const causes = ids(body.cause_ids);
   if (causes) {
-    db.prepare('DELETE FROM event_links WHERE to_id = ?').run(eventId);
+    // 編輯畫面看不到垃圾桶裡的事件，存檔時保留與它們的連結，還原後才接得回來。
+    db.prepare('DELETE FROM event_links WHERE to_id = ? AND from_id NOT IN (SELECT id FROM events WHERE deleted_at IS NOT NULL)').run(eventId);
     const ins = db.prepare('INSERT OR IGNORE INTO event_links (from_id, to_id) SELECT id, ? FROM events WHERE id = ? AND id <> ?');
     for (const c of causes) ins.run(eventId, c, eventId);
   }
   const effects = ids(body.effect_ids);
   if (effects) {
-    db.prepare('DELETE FROM event_links WHERE from_id = ?').run(eventId);
+    db.prepare('DELETE FROM event_links WHERE from_id = ? AND to_id NOT IN (SELECT id FROM events WHERE deleted_at IS NOT NULL)').run(eventId);
     const ins = db.prepare('INSERT OR IGNORE INTO event_links (from_id, to_id) SELECT ?, id FROM events WHERE id = ? AND id <> ?');
     for (const c of effects) ins.run(eventId, c, eventId);
   }
@@ -237,7 +336,7 @@ function createEvent(body) {
   if (!data.status) data.status = '等待資料';
   validateEvent(data, true);
   const id = newId('ev');
-  return tx(() => { insertRow('events', id, data); setRelations(id, body); return { id }; });
+  return tx(() => { if (data.block) ensureBlock(data.block); insertRow('events', id, data); setRelations(id, body); return { id }; });
 }
 
 function updateEvent(id, body) {
@@ -246,6 +345,7 @@ function updateEvent(id, body) {
   validateEvent(data, false);
   if ('status' in data && !data.status) throw badInput('狀態不可空白');
   return tx(() => {
+    if (data.block) ensureBlock(data.block);
     if (Object.keys(data).length) updateRow('events', id, data);
     else if (!db.prepare('SELECT 1 FROM events WHERE id = ?').get(id)) { const e = new Error('找不到資料'); e.status = 404; throw e; }
     setRelations(id, body);
@@ -289,6 +389,12 @@ function updateThesis(id, body) {
   return { id };
 }
 
+// 刪除事件＝移到垃圾桶；永久刪除走 batchEvents 的 purge。
+function trashEvent(id) {
+  if (!batchEvents({ ids: [id], action: 'trash' }).count) { const e = new Error('找不到資料'); e.status = 404; throw e; }
+  return { ok: true };
+}
+
 function remove(table, id) {
   open();
   const r = db.prepare('DELETE FROM ' + table + ' WHERE id = ?').run(id);
@@ -297,8 +403,7 @@ function remove(table, id) {
 }
 
 // ── 讀取 ──
-function all() {
-  open();
+function rawEvents() {
   const events = db.prepare('SELECT * FROM events ORDER BY COALESCE(release_date, event_date, created_at)').all();
   const byId = {};
   for (const e of events) { e.company_ids = []; e.thesis_ids = []; e.cause_ids = []; e.effect_ids = []; byId[e.id] = e; }
@@ -308,10 +413,20 @@ function all() {
     if (byId[r.to_id]) byId[r.to_id].cause_ids.push(r.from_id);
     if (byId[r.from_id]) byId[r.from_id].effect_ids.push(r.to_id);
   }
+  return events;
+}
+function all() {
+  open();
+  const raw = rawEvents();
+  const events = raw.filter(e => !e.deleted_at), live = new Set(events.map(e => e.id));
+  // 畫面上的前因／後續只列還在的事件
+  for (const e of events) { e.cause_ids = e.cause_ids.filter(x => live.has(x)); e.effect_ids = e.effect_ids.filter(x => live.has(x)); }
   return {
     companies: db.prepare('SELECT * FROM companies ORDER BY name').all(),
     theses: db.prepare('SELECT * FROM theses ORDER BY created_at').all(),
+    blocks: db.prepare('SELECT * FROM blocks ORDER BY position, created_at').all(),
     events,
+    trash: raw.filter(e => e.deleted_at).sort((a, b) => b.deleted_at.localeCompare(a.deleted_at)),
     enums: ENUMS,
     templates: TEMPLATES,
   };
@@ -321,7 +436,8 @@ function all() {
 function exportAll() {
   const d = all();
   return { app: 'event-linkbook', version: 1, exported_at: now(),
-    companies: d.companies, theses: d.theses, events: d.events };
+    companies: d.companies, theses: d.theses, blocks: d.blocks,
+    events: rawEvents() }; // 含垃圾桶（deleted_at 有值），匯入後照樣在垃圾桶
 }
 
 // 匯入＝整份取代（前端會先要求確認）。整個動作在同一個交易裡，失敗就全部回滾。
@@ -332,7 +448,7 @@ function importAll(payload) {
     throw badInput('不是事件連結本匯出的檔案');
   }
   return tx(() => {
-    db.exec('DELETE FROM event_links; DELETE FROM event_theses; DELETE FROM event_companies; DELETE FROM events; DELETE FROM theses; DELETE FROM companies;');
+    db.exec('DELETE FROM event_links; DELETE FROM event_theses; DELETE FROM event_companies; DELETE FROM events; DELETE FROM theses; DELETE FROM companies; DELETE FROM blocks;');
     const keep = (row, fields) => {
       const d = clean(row, fields);
       d.created_at = row.created_at || now();
@@ -345,15 +461,18 @@ function importAll(payload) {
     };
     for (const c of payload.companies) { const d = keep(c, COMPANY_FIELDS); if (!d.name) throw badInput('公司缺名稱'); insert('companies', c.id, d); }
     for (const t of payload.theses) { const d = keep(t, THESIS_FIELDS); if (!d.title) throw badInput('論點缺名稱'); insert('theses', t.id, d); }
+    if (Array.isArray(payload.blocks)) for (const b of payload.blocks) ensureBlock(blockName(b)); // 依檔案順序；舊檔沒有這段
     for (const e of payload.events) {
       const d = keep(e, EVENT_FIELDS);
       if (!d.status) d.status = '等待資料';
       validateEvent(d, true);
+      if (e.deleted_at) d.deleted_at = String(e.deleted_at);
       insert('events', e.id, d);
     }
     for (const e of payload.events) {
       setRelations(String(e.id), { company_ids: e.company_ids || [], thesis_ids: e.thesis_ids || [], cause_ids: e.cause_ids || [] });
     }
+    syncBlocks();
     return { ok: true, companies: payload.companies.length, theses: payload.theses.length, events: payload.events.length };
   });
 }
@@ -361,7 +480,8 @@ function importAll(payload) {
 module.exports = {
   DB_PATH, open, all, exportAll, importAll,
   createEvent, updateEvent, createCompany, updateCompany, createThesis, updateThesis,
-  removeEvent: id => remove('events', id),
+  createBlock, updateBlock, removeBlock, orderBlocks, batchEvents,
+  removeEvent: trashEvent,
   removeCompany: id => remove('companies', id),
   removeThesis: id => remove('theses', id),
 };

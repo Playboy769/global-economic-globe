@@ -183,6 +183,7 @@ function gate(req, res, isApi) {
 const KINDS = {
   events: { create: store.createEvent, update: store.updateEvent, remove: store.removeEvent },
   companies: { create: store.createCompany, update: store.updateCompany, remove: store.removeCompany },
+  blocks: { create: store.createBlock, update: store.updateBlock, remove: store.removeBlock },
   theses: { create: store.createThesis, update: store.updateThesis, remove: store.removeThesis },
 };
 
@@ -204,6 +205,9 @@ async function handleApi(req, res, pathname, email) {
     const body = await readBody(req, 20 * 1024 * 1024);
     return sendJSON(res, 200, store.importAll(body));
   }
+
+  if (pathname === '/api/events/batch' && m === 'POST') return sendJSON(res, 200, store.batchEvents(await readBody(req, 1024 * 1024)));
+  if (pathname === '/api/blocks/order' && m === 'POST') return sendJSON(res, 200, store.orderBlocks(await readBody(req, 1024 * 1024)));
 
   const parts = pathname.split('/').filter(Boolean); // ['api', kind, id?]
   const kind = KINDS[parts[1]];
