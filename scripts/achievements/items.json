@@ -1,0 +1,40 @@
+{
+  "ignore": ["projects/brownian-motion-simulator", "projects/options-strategy-guide", "projects/volatility-surface-viewer", "projects/market-warning-radar", "projects/options_guide.html", "projects/mounjaro-magazine", "projects/agentic-ai-magazine", "projects/aircraft-field-guide", "projects/cosmetics-codex", "projects/sankey-diagram-demo"],
+  "groups": [
+    {"title": "獨立網站（不在 Works 上）", "items": [
+      {"name": "事件連結本", "path": "projects/event-linkbook", "desc": "記錄等待驗證的市場事件：時間軸、看板、行事曆、回顧"},
+      {"name": "高業模擬測驗", "path": "projects/gaoye-mock-exam", "desc": "考古題練習與錯題紀錄"},
+      {"name": "my-slide", "path": "my-slide", "desc": "網頁簡報（Netlify）"}
+    ]},
+    {"title": "Excel／VBA 系統", "items": [
+      {"name": "RR4 投組儀表板", "path": "RR4", "desc": "持倉、已實現損益、相關性、RRG、估值、財報、乖離、觀察清單、筆記庫"},
+      {"name": "RR5 衍生性商品", "path": "RR5", "desc": "期貨與選擇權部位、Greeks、交易紀錄"},
+      {"name": "期貨與選擇權比較", "path": "", "desc": "融資與期貨摩擦成本、期限結構、選擇權組合策略（活頁簿）"},
+      {"name": "SEC Filing Fetcher", "path": "SEC-Filing-Fetcher", "desc": "美股 SEC、台股 MOPS 財報抓取與比率、估值圖表"},
+      {"name": "Ticker Volatility", "path": "VT", "desc": "單一標的波動分析，可獨立分享的版本"},
+      {"name": "EMA Bias Model", "path": "EMA Bias Model", "desc": "EMA 乖離模型與投組最佳化"}
+    ]},
+    {"title": "資料與分析工具", "items": [
+      {"name": "chart-tools 圖表工作台", "path": "chart-tools", "desc": "12 種報告用圖表產生器"},
+      {"name": "象限圖產生器", "path": "projects/quadrant-chart-demo", "desc": "2×2 散點圖"},
+      {"name": "股票分析器", "path": "projects/stock-analyzer", "desc": "台美股分析工具"},
+      {"name": "科技估值篩選", "path": "projects/tech-value-screener", "desc": "科技股估值篩選與報表"},
+      {"name": "美債殖利率儀表板", "path": "projects/treasury-yield-dashboard", "desc": "殖利率、利差與拍賣的 Excel 儀表板"},
+      {"name": "moomoo 產業板塊資料", "path": "projects/moomoo-plate-list", "desc": "美股產業板塊與成分股清單"},
+      {"name": "食物熱量查詢", "path": "projects/food-calorie-lookup", "desc": "食物熱量查詢頁"},
+      {"name": "軌道時鐘", "path": "projects/car-flow-clock", "desc": "全黑待機時鐘"}
+    ]},
+    {"title": "研究與學習", "items": [
+      {"name": "台指當沖回測", "path": "projects/台指當沖回測", "desc": "微型台指當沖策略回測報告"},
+      {"name": "台指星期效應研究", "path": "projects/台指星期效應研究", "desc": "各星期與結算日的波動比較"},
+      {"name": "VIX 期限結構倒掛", "path": "research/vix-term-structure", "desc": "VIX／VIX3M 倒掛後的報酬研究"},
+      {"name": "高業考古題分析", "path": "高業考古", "desc": "歷屆考題整理與高頻觀念分析"},
+      {"name": "統計專題簡報", "path": "projects/statPresentation", "desc": "統計軟體課程期末專題"},
+      {"name": "財務筆記", "path": "projects/finance-notes", "desc": "WACC 與資本結構"},
+      {"name": "財務比率公式", "path": "projects/financial-analysis-notes", "desc": "財務分析第 15 章講義"},
+      {"name": "總經練習題", "path": "projects/macro-practice", "desc": "IS-LM／AD-AS 選擇題"},
+      {"name": "信託圖解", "path": "projects/trust-diagrams", "desc": "階段對照與代理關係圖"},
+      {"name": "食物營養筆記", "path": "projects/food-nutrition-notes", "desc": "食物營養組成整理"}
+    ]}
+  ]
+}

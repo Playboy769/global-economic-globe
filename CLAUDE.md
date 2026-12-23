@@ -16,6 +16,11 @@ general "Auto Mode" bias toward proceeding without confirmation for this repo sp
 
 ## 功能位置對照表（改東西前先查這張表）
 
+> **桌面成果清單 PDF（2026-12-23）**：`scripts/achievements/build.py` 產生桌面的 `我做過的東西.pdf`＋`.tex`，
+> Windows 排程 `AchievementsPdfWeekly` 每週一 09:00 自動重跑（關機錯過會補跑），結果寫在同資料夾 `last-run.log`。
+> 網站作品、下架清單、commit 統計自動讀取；其他專案的說明在 `items.json`，`projects/` 新資料夾沒寫會列在「新專案」。
+> 改 Works 卡片的 HTML 結構時要一併確認它還解析得到（數量不符會直接報錯、不覆蓋舊 PDF）。
+
 > **已下架（2026-12-23）**：`/volsurface`、`/brownian`、`/earnings-quiz`、`/high-price`、`/options-strategies`
 > 線上回 410、Works 卡片已移除，**檔案全部保留**（使用者：「有需要時我會叫出」）。清單在 `globe-invest/server.js`
 > 的 `RETIRED_PATHS`，恢復步驟與卡片 HTML 在 `archive/retired-tools.md`。`/api/high-price/*` 仍在用（`/warning` 依賴）。
