@@ -63,15 +63,17 @@ main{min-width:0;padding:32px 32px 80px 32px}
 /* ── 時間軸（甘特） ── */
 .gantt{position:relative;overflow-x:auto;overflow-y:visible;border-top:1px solid var(--hair)}
 .gin{position:relative}
-.grow{display:flex;height:60px;border-bottom:1px solid var(--hair)}
+.grow{display:flex;min-height:60px;border-bottom:1px solid var(--hair)}
+.grow.ghead,.grow.ggroup,.grow.gsect{min-height:0}
 .grow.ghead{height:48px;border-bottom:1px solid var(--line)}
 .grow.ggroup{height:44px;border-bottom:1px solid var(--line)}
-.glabel{position:sticky;left:0;z-index:3;background:var(--paper);flex:0 0 280px;width:280px;padding:8px 16px 8px 14px;border-right:1px solid var(--line);overflow:hidden;cursor:pointer}
-.glabel .t{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:22px}
+.glabel{position:sticky;left:0;z-index:3;background:var(--paper);flex:0 0 var(--lw);width:var(--lw);padding:8px 16px 8px 14px;border-right:1px solid var(--line);overflow:hidden;cursor:pointer}
+.glabel .t{display:block;overflow-wrap:anywhere;line-height:22px}
 .glabel .s{display:block;font-size:12px;line-height:18px;margin-top:2px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .glabel .s .late{color:var(--accent)}
 .ggroup .glabel{font:600 15px/28px var(--sans);cursor:default}
 .ggroup .glabel span{font:12px var(--sans);color:var(--mute);margin-left:8px}
+.ggroup.tm .glabel{font-weight:400;font-size:14px;color:var(--ink2);padding-top:12px}
 .grow.gsect{height:68px;border-bottom:1px solid var(--ink);align-items:stretch}
 .gsect .glabel{font:600 17px/24px var(--sans);cursor:default;padding-top:34px}
 .gsect .glabel span{font:12px var(--sans);color:var(--mute);margin-left:8px}
@@ -258,7 +260,6 @@ main{min-width:0;padding:32px 32px 80px 32px}
   .railfoot{flex-direction:row;gap:16px;margin-top:0}
   main{padding:20px 20px 64px}
   .head h2{font-size:26px;line-height:36px}
-  .glabel{flex-basis:150px;width:150px}
   .board,.review,.detail{grid-template-columns:1fr}
   .col+.col{border-left:0;padding-left:0}
   .cal .cell{min-height:72px}
@@ -314,6 +315,7 @@ ui.zoom = ui.zoom || 'month'; ui.showClosed = !!ui.showClosed; ui.group = !!ui.g
 ui.company = ui.company || ''; ui.thesis = ui.thesis || ''; ui.collapsed = ui.collapsed || [];
 function saveUi() { localStorage.setItem('elb_ui', JSON.stringify({ zoom: ui.zoom, showClosed: ui.showClosed, group: ui.group, company: ui.company, thesis: ui.thesis, collapsed: ui.collapsed })); }
 let calMonth = null;
+matchMedia('(max-width:860px)').addEventListener('change', () => { if (route().view === 'timeline') { keepX = true; render(); } });
 
 // ── 小工具 ──
 const $ = s => document.querySelector(s);
@@ -574,7 +576,10 @@ function wireBlocks(m) {
 
 // ── 01 時間軸 ──
 const ZOOM = { week: 32, month: 10, quarter: 4 };
-const ROW = 60;
+const ROW = 60; // 事件列最低高度；標題換行時列會變高，長條固定對齊第一行
+// 時間分類：事件日到公布日的整段天數（使用者指定，不是距今天數）
+const SPANS = [['短期', '30 天內', d => d <= 30], ['中期', '31–90 天', d => d <= 90], ['長期', '超過 90 天', () => true]];
+function spanOf(e) { if (!e.event_date || !e.release_date) return 3; const d = Math.abs(dn(e.release_date) - dn(e.event_date)); return SPANS.findIndex(x => x[2](d)); }
 let keepX = false, lastX = 0; // 收合、排序、批次後重畫時保留時間軸的水平位置
 function viewTimeline(m) {
   const evs = filtered().filter(e => ui.showClosed || e.status !== '已結案');
@@ -615,15 +620,18 @@ function viewTimeline(m) {
     const key = blk ? blk.id : cls, fold = ui.collapsed.includes(key);
     rows.push({ sect: mark + ' ' + name, cls, n: list.length, key, fold, blk });
     if (fold) continue;
-    if (ui.group) {
+    const push = l => { for (const e of [...l].sort((a, b) => sortKey(a).localeCompare(sortKey(b)))) rows.push({ e, cls: cls === 'blk' ? dirCls(e) : cls, blk: cls === 'blk' }); };
+    // 段內固定再分短期／中期／長期（缺日期的放最後）；有勾「依公司分組」時公司在時間之下
+    for (let t = 0; t <= SPANS.length; t++) {
+      const part = list.filter(e => spanOf(e) === t);
+      if (!part.length) continue;
+      rows.push({ group: t < SPANS.length ? SPANS[t][0] : '日期未填齊', note: t < SPANS.length ? SPANS[t][1] : '', tm: true, n: part.length });
+      if (!ui.group) { push(part); continue; }
       const groups = new Map();
-      for (const e of list) { const ks = e.company_ids.length ? e.company_ids : ['']; for (const k of ks) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); } }
+      for (const e of part) { const ks = e.company_ids.length ? e.company_ids : ['']; for (const k of ks) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); } }
       const keys = [...groups.keys()].sort((a, b) => (a ? (byId(DB.companies, a) || {}).name || '' : '￿').localeCompare(b ? (byId(DB.companies, b) || {}).name || '' : '￿', 'zh-Hant'));
-      for (const k of keys) {
-        rows.push({ group: k ? (byId(DB.companies, k) || {}).name : '未指定公司', n: groups.get(k).length });
-        for (const e of groups.get(k).sort((a, b) => sortKey(a).localeCompare(sortKey(b)))) rows.push({ e, cls: cls === 'blk' ? dirCls(e) : cls, blk: cls === 'blk' });
-      }
-    } else for (const e of [...list].sort((a, b) => sortKey(a).localeCompare(sortKey(b)))) rows.push({ e, cls: cls === 'blk' ? dirCls(e) : cls, blk: cls === 'blk' });
+      for (const k of keys) { rows.push({ group: k ? (byId(DB.companies, k) || {}).name : '未指定公司', n: groups.get(k).length }); push(groups.get(k)); }
+    }
   }
 
   // 刻度
@@ -643,15 +651,14 @@ function viewTimeline(m) {
   let shade = '';
   if (ui.zoom !== 'quarter') for (let d = lo; d <= hi; d++) { const dow = new Date(d * 864e5).getUTCDay(); if (dow === 0 || dow === 6) shade += '<span class="gweekend" style="left:' + X(d) + 'px;width:' + px + 'px"></span>'; }
 
-  let html = '<div class="gantt" id="gantt"><div class="gin" style="width:' + (280 + W) + 'px">'
+  const LW = matchMedia('(max-width:860px)').matches ? 170 : 400; // 左欄寬，CSS 用 --lw 讀同一個值
+  let html = '<div class="gantt" id="gantt" style="--lw:' + LW + 'px"><div class="gin" style="width:' + (LW + W) + 'px">'
     + '<div class="grow ghead"><div class="glabel">事件</div><div class="gtrack" style="width:' + W + 'px">' + head
     + '<span class="todaylab" style="left:' + (X(today) + px / 2) + 'px">今天 ' + md(todayStr()) + '</span></div></div>';
   const ypos = {};
-  let top = 48; // 每列的上緣位置（段落列 68px、分組列 44px、事件列 60px），給箭頭用
   rows.forEach((r) => {
-    const i = top; top += r.sect != null ? 68 : r.group != null ? 44 : ROW;
     if (r.sect != null) { html += '<div class="grow gsect ' + r.cls + '"><div class="glabel"><button class="sname" data-fold="' + r.key + '" aria-expanded="' + !r.fold + '" title="' + (r.fold ? '展開' : '收合') + '"><i>' + (r.fold ? '▸' : '▾') + '</i>' + esc(r.sect) + '</button><span>' + r.n + ' 件</span>' + (r.blk ? blockActs(r.blk) : '') + '</div><div class="gtrack" style="width:' + W + 'px"></div></div>'; return; }
-    if (r.group != null) { html += '<div class="grow ggroup"><div class="glabel">' + esc(r.group) + '<span>' + r.n + ' 件</span></div><div class="gtrack" style="width:' + W + 'px"></div></div>'; return; }
+    if (r.group != null) { html += '<div class="grow ggroup' + (r.tm ? ' tm' : '') + '"><div class="glabel">' + esc(r.group) + '<span>' + (r.note ? r.note + ' · ' : '') + r.n + ' 件</span></div><div class="gtrack" style="width:' + W + 'px"></div></div>'; return; }
     const e = r.e;
     const s = e.event_date ? dn(e.event_date) : (e.release_date ? dn(e.release_date) : null);
     const f = e.release_date ? dn(e.release_date) : s;
@@ -663,34 +670,35 @@ function viewTimeline(m) {
         + (e.event_date && e.release_date ? '<i class="h l"></i><i class="h r"></i>' : '') + '</div>';
       const d = due(e);
       if (d) bar += '<span class="blab' + (d.late ? ' late' : '') + '" style="left:' + X(b + 1) + 'px">' + d.text + '</span>';
-      if (!ypos[e.id]) ypos[e.id] = { y: i, a: X(a), b: X(b + 1) };
+      if (!ypos[e.id]) ypos[e.id] = { a: X(a), b: X(b + 1) };
     }
-    html += '<div class="grow ' + (r.cls || '') + '"><div class="glabel" data-ev="' + e.id + '" data-open="' + e.id + '" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '"><span class="t">' + (r.blk ? dirMark(e) : '') + esc(e.title) + '</span><span class="s">' + esc(companyNames(e) || '未指定公司') + (e.caption ? ' · ' + esc(e.caption) : '') + (s == null ? ' · 未設日期' : '') + '</span></div>'
+    html += '<div class="grow ' + (r.cls || '') + '"><div class="glabel" data-ev="' + e.id + '" data-open="' + e.id + '" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '"><span class="t">' + (r.blk ? dirMark(e) : '') + esc(e.title) + '</span><span class="s">' + esc(companyNames(e) || '未指定公司') + (s == null ? ' · 未設日期' : '') + '</span></div>'
       + '<div class="gtrack" style="width:' + W + 'px">' + shade + bar + '</div></div>';
   });
-  html += '<div class="today" style="left:' + (280 + X(today) + px / 2) + 'px"></div>';
+  html += '<div class="today" style="left:' + (LW + X(today) + px / 2) + 'px"></div>';
 
-  // 前因 → 後續箭頭（兩端都在畫面上才畫）
-  let paths = '';
-  for (const e of evs) for (const to of e.effect_ids) {
-    const A = ypos[e.id], B = ypos[to];
-    if (!A || !B) continue;
-    const y1 = A.y + ROW / 2 - 0.5, y2 = B.y + ROW / 2 - 0.5;
-    const x1 = 280 + A.b, x2 = 280 + B.a;
-    let d;
-    if (x2 - x1 >= 16) d = 'M' + x1 + ' ' + y1 + 'H' + (x1 + 8) + 'V' + y2 + 'H' + (x2 - 2);
-    else { const mid = (y1 < y2 ? y2 - ROW / 2 : y2 + ROW / 2); d = 'M' + x1 + ' ' + y1 + 'H' + (x1 + 8) + 'V' + mid + 'H' + (x2 - 10) + 'V' + y2 + 'H' + (x2 - 2); }
-    paths += '<path d="' + d + '"/>';
-  }
-  const H = top;
-  html += '<svg class="arrows" width="' + (280 + W) + '" height="' + H + '"><defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#8a8a85"/></marker></defs>'
-    + '<g fill="none" stroke="#8a8a85" stroke-width="1" marker-end="url(#ah)">' + paths + '</g></svg>';
   html += '</div></div>';
   html += '<div class="legend"><span><i style="background:var(--bar)"></i>等待資料</span><span><i style="border:1.5px solid var(--ink)"></i>資料已公布，待驗證</span><span><i style="background:var(--line)"></i>已結案</span>'
     + '<span>拖拉長條移動日期，拖兩端改事件日或公布日 · 箭頭＝前因 → 後續</span></div>';
   m.insertAdjacentHTML('beforeend', html);
 
   const g = $('#gantt');
+  // 前因 → 後續箭頭（兩端都在畫面上才畫）。列高隨標題行數變動，所以排版後才量位置
+  for (const el of g.querySelectorAll('.bar')) { const q = ypos[el.dataset.id], row = el.closest('.grow'); if (q.y == null) { q.y = row.offsetTop; q.h = row.offsetHeight; } }
+  let paths = '';
+  for (const e of evs) for (const to of e.effect_ids) {
+    const A = ypos[e.id], B = ypos[to];
+    if (!A || !B) continue;
+    const y1 = A.y + ROW / 2 - 0.5, y2 = B.y + ROW / 2 - 0.5;
+    const x1 = LW + A.b, x2 = LW + B.a;
+    let d;
+    if (x2 - x1 >= 16) d = 'M' + x1 + ' ' + y1 + 'H' + (x1 + 8) + 'V' + y2 + 'H' + (x2 - 2);
+    else { const mid = y1 < y2 ? B.y + 6 : B.y + B.h - 6; d = 'M' + x1 + ' ' + y1 + 'H' + (x1 + 8) + 'V' + mid + 'H' + (x2 - 10) + 'V' + y2 + 'H' + (x2 - 2); }
+    paths += '<path d="' + d + '"/>';
+  }
+  const gin = g.querySelector('.gin');
+  gin.insertAdjacentHTML('beforeend', '<svg class="arrows" width="' + (LW + W) + '" height="' + gin.offsetHeight + '"><defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#8a8a85"/></marker></defs>'
+    + '<g fill="none" stroke="#8a8a85" stroke-width="1" marker-end="url(#ah)">' + paths + '</g></svg>');
   g.scrollLeft = stay ? lastX : Math.max(0, X(today) - 7 * px * (ui.zoom === 'quarter' ? 3 : 1) - 40);
   lastX = g.scrollLeft; g.onscroll = () => { lastX = g.scrollLeft; };
   wireBlocks(m);
