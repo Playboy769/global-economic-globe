@@ -16,6 +16,11 @@ general "Auto Mode" bias toward proceeding without confirmation for this repo sp
 
 ## 功能位置對照表（改東西前先查這張表）
 
+> **已下架（2026-12-23）**：`/volsurface`、`/brownian`、`/earnings-quiz`、`/high-price`、`/options-strategies`
+> 線上回 410、Works 卡片已移除，**檔案全部保留**（使用者：「有需要時我會叫出」）。清單在 `globe-invest/server.js`
+> 的 `RETIRED_PATHS`，恢復步驟與卡片 HTML 在 `archive/retired-tools.md`。`/api/high-price/*` 仍在用（`/warning` 依賴）。
+> 下文各表的對應列是檔案位置參考，不代表目前線上可用。
+
 **觸發規則**：使用者只要說「要修改 / 改一下 / 調整 XX 功能」（或同義），**第一步先在本節
 表格用功能名稱定位**，讀出：① dev repo、② folder、③ 要編輯的 file、④ 檔內錨點（id/行）、
 ⑤ route/URL、⑥ **有沒有部署鏡像要一起改**。不要每次重新 grep 找位置——先查表，查不到或
