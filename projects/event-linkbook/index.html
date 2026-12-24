@@ -917,13 +917,13 @@ function viewTimeline(m) {
   const sortKey = e => e.release_date || e.event_date || '9999';
   const dirCls = e => { const d = dirsOf(e); return d.length === 1 ? (d[0] === '利多' ? 'up' : 'down') : ''; };
   // 區塊依使用者排的順序；空區塊也顯示，但套用論點篩選時只留有事件的
-  const SECTS = DB.blocks.map(b => [b.name, 'blk', '◆', e => e.block === b.name, b])
+  const SECTS = DB.blocks.map(b => [b.name, 'blk', '', e => e.block === b.name, b])
     .concat([['利多', 'up', '▲', e => !e.block && dirsOf(e).includes('利多')], ['利空', 'down', '▼', e => !e.block && dirsOf(e).includes('利空')], ['中性', 'flat', '—', e => !e.block && !dirsOf(e).length]]);
   for (const [name, cls, mark, test, blk] of SECTS) {
     const list = evs.filter(test);
     if (!list.length && !(blk && unfiltered)) continue;
     const key = blk ? blk.id : cls, fold = ui.collapsed.includes(key);
-    rows.push({ sect: mark + ' ' + name, cls, n: list.length, key, fold, blk });
+    rows.push({ sect: (mark ? mark + ' ' : '') + name, cls, n: list.length, key, fold, blk });
     if (fold) continue;
     const push = l => { for (const e of [...l].sort((a, b) => sortKey(a).localeCompare(sortKey(b)))) rows.push({ e, cls: cls === 'blk' ? dirCls(e) : cls, blk: cls === 'blk' }); };
     // 段內固定再分短期／中期／長期（缺日期的放最後）
