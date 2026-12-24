@@ -21,6 +21,7 @@ const auth = require('./auth');
 const store = require('./store');
 const weather = require('./weather').create(store.open);
 const chips = require('./chips').create(store.open);
+const macro = require('./macro').create(store);
 
 const PORT = Number(process.env.PORT) || 8080;
 const ROOT = __dirname;
@@ -196,6 +197,7 @@ async function handleApi(req, res, pathname, email) {
   if (pathname === '/api/all' && m === 'GET') return sendJSON(res, 200, Object.assign({ email }, store.all()));
   if (pathname === '/api/weather' && m === 'GET') return sendJSON(res, 200, await weather.get());
   if (pathname === '/api/chips' && m === 'GET') return sendJSON(res, 200, chips.get());
+  if (pathname === '/api/macro' && m === 'GET') return sendJSON(res, 200, macro.get());
   if (pathname === '/api/export' && m === 'GET') {
     const body = JSON.stringify(store.exportAll(), null, 2);
     const day = new Date().toISOString().slice(0, 10);
@@ -207,7 +209,9 @@ async function handleApi(req, res, pathname, email) {
   }
   if (pathname === '/api/import' && m === 'POST') {
     const body = await readBody(req, 20 * 1024 * 1024);
-    return sendJSON(res, 200, store.importAll(body));
+    const done = store.importAll(body);
+    macro.relink(); // 匯入是整批取代，檔案裡沒有的自動總經事件要補回來
+    return sendJSON(res, 200, done);
   }
 
   if (pathname === '/api/events/batch' && m === 'POST') return sendJSON(res, 200, store.batchEvents(await readBody(req, 1024 * 1024)));
@@ -263,6 +267,7 @@ const server = http.createServer(async (req, res) => {
 
 store.open();
 chips.start();
+macro.start();
 server.listen(PORT, () => {
   console.log('event-linkbook listening on :' + PORT + '  db=' + store.DB_PATH
     + (AUTH_REQUIRED ? '  (需登入，中央認證 ' + CENTRAL_AUTH_ORIGIN + ')' : '  (免登入)'));

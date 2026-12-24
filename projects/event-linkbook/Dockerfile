@@ -12,5 +12,7 @@ COPY projects/event-linkbook/store.js   /app/store.js
 COPY projects/event-linkbook/weather.js /app/weather.js
 COPY projects/event-linkbook/chips.js   /app/chips.js
 COPY projects/event-linkbook/chips-seed.json /app/chips-seed.json
+COPY projects/event-linkbook/macro.js   /app/macro.js
+COPY projects/event-linkbook/macro-seed.json /app/macro-seed.json
 EXPOSE 8080
 CMD ["node", "/app/server.js"]

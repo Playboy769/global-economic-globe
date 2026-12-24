@@ -153,8 +153,19 @@ main{min-width:0;padding:32px 32px 80px 32px}
 .item .s .late{color:var(--accent)}
 .item .c{display:block;font-size:13px;line-height:20px;color:var(--ink2);margin-top:2px}
 
+/* ── 總經日曆 ── */
+.grow.mc{min-height:0;border-bottom:1px solid var(--line)}
+.mc .glabel{padding:4px 16px 4px 14px;font-size:12px;line-height:20px;color:var(--ink2);white-space:nowrap}
+.mc .glabel span{color:var(--mute);margin-left:8px}
+.mc .gtrack button{position:absolute;font-size:11px;line-height:16px;white-space:nowrap;color:var(--ink)}
+.mc .gtrack button.done{color:var(--mute)}
+.mcnow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:0 64px}
+.mcnow .tbl td{white-space:nowrap}
+.mcnow tr.on td{font-weight:600}
+@media(max-width:1100px){.mcnow{grid-template-columns:minmax(0,1fr)}}
+
 /* ── 行事曆 ── */
-.cal{display:grid;grid-template-columns:repeat(7,1fr);border-top:1px solid var(--ink)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid var(--ink)}
 .cal .dow{font-size:12px;color:var(--mute);padding:8px 8px 8px 0;border-bottom:1px solid var(--line)}
 .cal .cell{min-height:112px;padding:8px 8px 8px 0;border-bottom:1px solid var(--hair)}
 .cal .cell+.cell{}
@@ -164,6 +175,7 @@ main{min-width:0;padding:32px 32px 80px 32px}
 .cal .ev{display:block;width:100%;text-align:left;font-size:12px;line-height:18px;padding:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cal .ev.s2{color:var(--mute);text-decoration:line-through}
 .cal .ev.late{color:var(--accent)}
+.cal .ev.mc{color:var(--mute)}
 
 /* ── 回顧 ── */
 .review{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:0 64px;padding-top:8px}
@@ -346,13 +358,13 @@ main{min-width:0;padding:32px 32px 80px 32px}
 // ── 狀態 ──
 const VIEWS = [
   ['timeline', '時間軸'], ['board', '狀態'], ['calendar', '行事曆'],
-  ['review', '回顧'], ['theses', '論點'], ['weather', '市場天氣'], ['chips', '台指籌碼'], ['trash', '垃圾桶'],
+  ['review', '回顧'], ['theses', '論點'], ['weather', '市場天氣'], ['chips', '台指籌碼'], ['macro', '總經日曆'], ['trash', '垃圾桶'],
 ];
 let DB = { companies: [], theses: [], events: [], blocks: [], trash: [], enums: {}, templates: {} };
 const ui = JSON.parse(localStorage.getItem('elb_ui') || '{}');
 ui.zoom = ui.zoom || 'month'; ui.showClosed = !!ui.showClosed;
 ui.thesis = ui.thesis || ''; ui.collapsed = ui.collapsed || [];
-function saveUi() { localStorage.setItem('elb_ui', JSON.stringify({ zoom: ui.zoom, showClosed: ui.showClosed, thesis: ui.thesis, collapsed: ui.collapsed })); }
+function saveUi() { localStorage.setItem('elb_ui', JSON.stringify({ zoom: ui.zoom, showClosed: ui.showClosed, thesis: ui.thesis, collapsed: ui.collapsed, hideChips: ui.hideChips, cpRange: ui.cpRange, hideMacro: ui.hideMacro, macroSeen: ui.macroSeen, mcInd: ui.mcInd })); }
 let calMonth = null;
 matchMedia('(max-width:860px)').addEventListener('change', () => { if (route().view === 'timeline') { keepX = true; render(); } });
 
@@ -530,7 +542,7 @@ function cpRow(day) {
   const r = R[lo - 1];
   return r && dn(day) - dn(r[0]) <= 14 ? r : null;
 }
-const cpFmt = (c, v) => v == null ? '—' : c.pct ? v.toFixed(2) + '%' : v.toLocaleString('en-US');
+const cpFmt = (c, v) => v == null ? '—' : c.fmt ? c.fmt(v) : c.pct ? v.toFixed(2) + '%' : v.toLocaleString('en-US');
 const cpCls = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
 const cpPct = (c, v) => Math.round(c.sorted.filter(x => x <= v).length / c.sorted.length * 100);
 function cpText(e) {
@@ -552,7 +564,63 @@ function cpStrips(lo, hi, X, px, W) {
     return '<div class="grow wx' + (k === L.length - 1 ? ' last' : '') + '"><div class="glabel" data-cp title="' + esc(c.title) + '">' + esc(c.name) + '<span class="num">' + cpFmt(c, now[c.i]) + '</span></div><div class="gtrack" style="width:' + W + 'px">' + cells + '</div></div>';
   }).join('');
 }
-async function load() { DB = await api('GET', '/api/all'); render(); }
+// ── 總經日曆資料（/api/macro：美國三星數據；日期是美東公布日） ──
+const MCB = '三星總經'; // 自動事件所在的區塊，名稱與 macro.js 的 BLOCK 一致
+const MC_SHORT = { jobs: '非農', cpi: 'CPI', ppi: 'PPI', pce: 'PCE', gdp: 'GDP', retail: '零售', jolts: 'JOLTS', adp: 'ADP', ismm: 'ISM 製造', isms: 'ISM 服務', fomc: 'FOMC' };
+const MC_TOP = ['fomc', 'cpi', 'jobs', 'pce']; // 標題下優先列出的四項
+let MC = null;
+async function loadMacro() {
+  try { MC = await api('GET', '/api/macro'); if (!MC.rows.length) MC = { error: true }; } catch (e) { MC = { error: true }; }
+  if (!MC.error) {
+    MC.rel = Object.fromEntries(MC.rels.map(x => [x.id, x])); MC.ev = {};
+    const last = {}; // 每次公布前已知的最新數字（給「前值」用）
+    for (const r of MC.rows) { r.R = MC.rel[r.rel]; if (r.event_id) MC.ev[r.event_id] = r; if (r.vals) last[r.rel] = r; else r.prev = last[r.rel]; }
+  }
+  if (DB.enums.status && ['timeline', 'calendar', 'macro'].includes(route().view) && !$('.inl') && !$('.bar.drag')) { keepX = route().view === 'timeline'; render(); }
+}
+const mcFmt = (i, v) => v == null ? '—' : v.toLocaleString('en-US', { minimumFractionDigits: i.dp, maximumFractionDigits: i.dp }) + i.u;
+const dow = day => '日一二三四五六'[new Date(dn(day) * 864e5).getUTCDay()];
+function mcTime(r) { // 美東 → 台灣時間（夏令時間自動判斷）
+  const ny = d => new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit' }).format(d);
+  const d = ['-05:00', '-04:00'].map(z => new Date(r.date + 'T' + r.R.time + ':00' + z)).find(x => ny(x) === r.R.time);
+  const [day, t] = new Intl.DateTimeFormat('sv', { timeZone: 'Asia/Taipei', dateStyle: 'short', timeStyle: 'short' }).format(d).split(' ');
+  return { day, t, text: md(day) + '（' + dow(day) + '）' + t };
+}
+function mcLine(r) { // 一行摘要：主要指標的實際與前值
+  if (r.R.manual) { const e = r.event_id && byId(DB.events, r.event_id); return e && e.actual ? '實際 ' + e.actual : '數字請看官網，可自行填入「實際」'; }
+  const i = r.R.ind[0];
+  return r.vals ? i.name + ' ' + mcFmt(i, r.vals[0][0]) + '，前值 ' + mcFmt(i, r.vals[0][1]) : r.prev ? i.name + '前值 ' + mcFmt(i, r.prev.vals[0][0]) : '';
+}
+const mcTip = r => r.title + '\n台灣時間 ' + mcTime(r).text + (r.vals ? '\n' + r.R.ind.map((i, k) => i.name + ' ' + mcFmt(i, r.vals[k][0]) + '（前值 ' + mcFmt(i, r.vals[k][1]) + '）').join('\n') : mcLine(r) ? '\n' + mcLine(r) : '');
+function mcText(e) { // 事件標題下：期間內公布的總經（沒填公布日就算到今天）；自動建的總經事件改列數字
+  if (!MC || MC.error) return null;
+  if (MC.ev[e.id]) return { t: mcLine(MC.ev[e.id]) };
+  if (!e.event_date) return null;
+  const a = [e.event_date, e.release_date || todayStr()].sort(), L = MC.rows.filter(r => r.date >= a[0] && r.date <= a[1]);
+  if (!L.length) return null;
+  const now = dn(todayStr()), top = [...L].sort((x, y) => MC_TOP.includes(y.rel) - MC_TOP.includes(x.rel) || Math.abs(dn(x.date) - now) - Math.abs(dn(y.date) - now)).slice(0, 3).sort((x, y) => x.date < y.date ? -1 : 1);
+  return { t: '期間內 ' + top.map(r => MC_SHORT[r.rel] + ' ' + md(r.date)).join('、') + (L.length > 3 ? ' 等 ' + L.length + ' 項' : ''),
+    tip: L.slice(-40).map(r => md(r.date) + ' ' + r.title + (r.vals ? '　' + mcFmt(r.R.ind[0], r.vals[0][0]) : '')).join('\n') };
+}
+function mcStrip(lo, hi, X, px, W) { // 日期刻度下的一列標記：◆ 對齊公布日，名稱擠在一起時往下排
+  if (!MC || MC.error || ui.hideMacro) return '';
+  const t = todayStr(), days = new Map(), lanes = [];
+  for (const r of MC.rows) if (r.date >= ds(lo) && r.date <= ds(hi)) days.set(r.date, (days.get(r.date) || []).concat(r));
+  let html = '';
+  for (const [day, L] of days) {
+    const lab = L.map(r => MC_SHORT[r.rel]).join('、'), x = X(dn(day)) + px / 2 - 5, w = 18 + [...lab].reduce((a, c) => a + (c > '\u2e80' ? 11 : 7), 0);
+    let k = lanes.findIndex(end => end <= x); if (k < 0) k = lanes.length; lanes[k] = x + w;
+    html += '<button data-mc class="' + (L.every(r => r.vals || r.date < t) ? 'done' : '') + '" style="left:' + x + 'px;top:' + (6 + k * 16) + 'px" title="' + esc(L.map(mcTip).join('\n\n')) + '">◆' + esc(lab) + '</button>';
+  }
+  const next = MC.rows.find(r => r.date >= t && !r.vals);
+  return '<div class="grow mc" style="height:' + Math.max(28, 12 + lanes.length * 16) + 'px"><div class="glabel" data-mc>總經公布' + (next ? '<span>下一個 ' + esc(MC_SHORT[next.rel]) + ' ' + md(next.date) + '</span>' : '') + '</div><div class="gtrack" style="width:' + W + 'px">' + html + '</div></div>';
+}
+async function load() {
+  DB = await api('GET', '/api/all');
+  const b = DB.blocks.find(x => x.name === MCB); // 自動建的總經事件多，第一次先收合（標記列已看得到）
+  if (b && !ui.macroSeen) { ui.macroSeen = true; ui.collapsed.push(b.id); saveUi(); }
+  render();
+}
 
 function filtered() {
   return DB.events.filter(e =>
@@ -584,7 +652,7 @@ function render() {
   renderNav();
   const r = route();
   const m = $('#main');
-  const fn = { timeline: viewTimeline, board: viewBoard, calendar: viewCalendar, review: viewReview, theses: viewTheses, weather: viewWeather, chips: viewChips, trash: viewTrash }[r.view];
+  const fn = { timeline: viewTimeline, board: viewBoard, calendar: viewCalendar, review: viewReview, theses: viewTheses, weather: viewWeather, chips: viewChips, macro: viewMacro, trash: viewTrash }[r.view];
   m.innerHTML = '';
   fn(m, r.id);
   m.querySelectorAll('select[data-f]').forEach(s => s.addEventListener('change', () => { ui[s.dataset.f] = s.value; saveUi(); render(); }));
@@ -682,12 +750,13 @@ function cpChart(el, c, R) {
   const W = Math.max(240, el.clientWidth), H = el.dataset.wide ? 240 : 168, L = 52, B = 20, T = 8;
   const v = R.map(r => r[c.i]), ok = v.filter(x => x != null);
   let lo = Math.min(...ok), hi = Math.max(...ok); if (c.signed) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  if (c.clip) { const q = R.filter(r => r[0] < '2020-03-15' || r[0] > '2021-07-31').map(r => r[c.i]).filter(x => x != null); lo = Math.min(0, ...q); hi = Math.max(...q); } // 範圍不計疫情期間
   const tk = cpTicks(lo, hi); lo = tk[0]; hi = tk.at(-1);
-  const step = (W - L) / R.length, x = i => L + (i + 0.5) * step, y = n => T + (hi - n) / (hi - lo) * (H - T - B);
+  const step = (W - L) / R.length, x = i => L + (i + 0.5) * step, y = n => T + (hi - Math.max(lo, Math.min(hi, n))) / (hi - lo) * (H - T - B);
   const lab = n => c.pct ? n + '%' : n.toLocaleString('en-US');
   let g = tk.map(n => '<line x1="' + L + '" x2="' + W + '" y1="' + y(n).toFixed(1) + '" y2="' + y(n).toFixed(1) + '" stroke="var(--' + (n === 0 ? 'mute' : 'hair') + ')"/><text x="' + (L - 8) + '" y="' + (y(n) + 4).toFixed(1) + '" text-anchor="end">' + lab(n) + '</text>').join('');
   let last = -99; // 每月（超過兩年改每年）第一個交易日標刻度，太擠就跳過
-  const cut = R.length > 500 ? 4 : 7;
+  const cut = c.years || R.length > 500 ? 4 : 7;
   R.forEach((r, i) => { if (i && r[0].slice(0, cut) !== R[i - 1][0].slice(0, cut) && x(i) - last > 36 && W - x(i) > 24) { last = x(i); g += '<text x="' + last.toFixed(1) + '" y="' + (H - 4) + '">' + (cut === 4 ? r[0].slice(0, 4) : Number(r[0].slice(5, 7)) + ' 月') + '</text>'; } });
   const fat = step < 1.5 ? 1.05 : 0.76; // 長期間時柱子比一個像素還細，改成相連
   if (c.signed) v.forEach((n, i) => { if (n == null) return; const a = y(Math.max(n, 0)), b = y(Math.min(n, 0)); g += '<rect x="' + (x(i) - step * fat / 2).toFixed(2) + '" width="' + (step * fat).toFixed(2) + '" y="' + a.toFixed(1) + '" height="' + Math.max(0.5, b - a).toFixed(1) + '" fill="var(--' + (n < 0 ? 'down' : 'up') + ')"/>'; });
@@ -812,11 +881,13 @@ function viewTimeline(m) {
     + [['week', '週'], ['month', '月'], ['quarter', '季']].map(z => '<button data-z="' + z[0] + '" aria-pressed="' + (ui.zoom === z[0]) + '">' + z[1] + '</button>').join('') + '</span>'
     + '<label><input type="checkbox" id="tClosed"' + (ui.showClosed ? ' checked' : '') + '>顯示已結案</label>'
     + '<label><input type="checkbox" id="tChips"' + (ui.hideChips ? '' : ' checked') + '>顯示籌碼</label>'
+    + '<label><input type="checkbox" id="tMacro"' + (ui.hideMacro ? '' : ' checked') + '>顯示總經</label>'
     + filterTools() + '<span id="newBlockBox"><button class="linkbtn" id="newBlock">＋ 新增區塊</button></span>' + selBtn() + '</div>';
   const stay = keepX; keepX = false;
   wireBlocks(m);
   m.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { ui.zoom = b.dataset.z; saveUi(); render(); });
   $('#tChips').onchange = e => { ui.hideChips = !e.target.checked; saveUi(); keepX = true; render(); };
+  $('#tMacro').onchange = e => { ui.hideMacro = !e.target.checked; saveUi(); keepX = true; render(); };
   $('#tClosed').onchange = e => { ui.showClosed = e.target.checked; saveUi(); render(); };
 
   const unfiltered = !ui.thesis;
@@ -874,12 +945,12 @@ function viewTimeline(m) {
   let html = '<div class="gantt" id="gantt" style="--lw:' + LW + 'px"><div class="gin" style="width:' + (LW + W) + 'px">'
     + '<div class="grow ghead"><div class="glabel">事件</div><div class="gtrack" style="width:' + W + 'px">' + head
     + '<span class="todaylab" style="left:' + (X(today) + px / 2) + 'px">今天 ' + md(todayStr()) + '</span></div></div>';
-  html += wxStrips(lo, hi, X, px, W) + cpStrips(lo, hi, X, px, W);
+  html += mcStrip(lo, hi, X, px, W) + wxStrips(lo, hi, X, px, W) + cpStrips(lo, hi, X, px, W);
   const ypos = {};
   rows.forEach((r) => {
     if (r.sect != null) { html += '<div class="grow gsect ' + r.cls + '"><div class="glabel"><button class="sname" data-fold="' + r.key + '" aria-expanded="' + !r.fold + '" title="' + (r.fold ? '展開' : '收合') + '"><i>' + (r.fold ? '▸' : '▾') + '</i>' + esc(r.sect) + '</button><span>' + r.n + ' 件</span>' + (r.blk ? blockActs(r.blk) : '') + '</div><div class="gtrack" style="width:' + W + 'px"></div></div>'; return; }
     if (r.group != null) { html += '<div class="grow ggroup' + (r.tm ? ' tm' : '') + '"><div class="glabel">' + esc(r.group) + '<span>' + (r.note ? r.note + ' · ' : '') + r.n + ' 件</span></div><div class="gtrack" style="width:' + W + 'px"></div></div>'; return; }
-    const e = r.e;
+    const e = r.e, q = mcText(e);
     const s = e.event_date ? dn(e.event_date) : (e.release_date ? dn(e.release_date) : null);
     const f = e.release_date ? dn(e.release_date) : s;
     let bar = '';
@@ -892,7 +963,7 @@ function viewTimeline(m) {
       if (d) bar += '<span class="blab' + (d.late ? ' late' : '') + '" style="left:' + X(b + 1) + 'px">' + d.text + '</span>';
       if (!ypos[e.id]) ypos[e.id] = { a: X(a), b: X(b + 1) };
     }
-    html += '<div class="grow ' + (r.cls || '') + '"><div class="glabel" data-ev="' + e.id + '" data-open="' + e.id + '" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '"><span class="t">' + (r.blk ? dirMark(e) : '') + esc(e.title) + '</span><span class="s">' + [esc(companyNames(e)), wxText(e), cpText(e), s == null ? '未設日期' : ''].filter(Boolean).join(' · ') + '</span></div>'
+    html += '<div class="grow ' + (r.cls || '') + '"><div class="glabel" data-ev="' + e.id + '" data-open="' + e.id + '" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '"><span class="t">' + (r.blk ? dirMark(e) : '') + esc(e.title) + '</span><span class="s">' + [esc(companyNames(e)), wxText(e), cpText(e), s == null ? '未設日期' : ''].filter(Boolean).join(' · ') + '</span>' + (q && q.t ? '<span class="s"' + (q.tip ? ' title="' + esc(q.tip) + '"' : '') + '>' + esc(q.t) + '</span>' : '') + '</div>'
       + '<div class="gtrack" style="width:' + W + 'px">' + shade + bar + '</div></div>';
   });
   html += '<div class="today" style="left:' + (LW + X(today) + px / 2) + 'px"></div>';
@@ -923,6 +994,7 @@ function viewTimeline(m) {
   g.scrollLeft = stay ? lastX : Math.max(0, X(today) - 7 * px * (ui.zoom === 'quarter' ? 3 : 1) - 40);
   lastX = g.scrollLeft; g.onscroll = () => { lastX = g.scrollLeft; };
   wireBlocks(m);
+  g.querySelectorAll('[data-mc]').forEach(el => el.onclick = () => location.hash = 'macro');
   g.querySelectorAll('[data-cp]').forEach(el => el.onclick = () => location.hash = 'chips');
   g.querySelectorAll('[data-wx]').forEach(el => el.onclick = () => location.hash = 'weather');
   g.querySelectorAll('[data-open]').forEach(el => el.onclick = () => openEvent(el.dataset.open));
@@ -1013,14 +1085,16 @@ function viewCalendar(m) {
   for (let i = 0; i < 42; i++) {
     const s = ds(start + i);
     if (i >= 35 && s.slice(0, 7) !== calMonth) break;
-    const list = evs.filter(e => e.release_date === s);
+    const mc = MC && !MC.error ? MC.rows.filter(r => r.date === s) : [];
+    const list = evs.filter(e => e.release_date === s && !(MC && MC.ev && MC.ev[e.id]));
     html += '<div class="cell' + (s.slice(0, 7) !== calMonth ? ' out' : '') + (s === today ? ' now' : '') + '"><div class="d num">' + (+s.slice(8)) + '</div>'
-      + list.map(e => { const d = due(e); return '<button class="ev s' + DB.enums.status.indexOf(e.status) + (d && d.late ? ' late' : '') + '" data-ev="' + e.id + '" data-id="' + e.id + '" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '">' + esc(e.title) + '</button>'; }).join('') + '</div>';
+      + list.map(e => { const d = due(e); return '<button class="ev s' + DB.enums.status.indexOf(e.status) + (d && d.late ? ' late' : '') + '" data-ev="' + e.id + '" data-id="' + e.id + '" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '">' + esc(e.title) + '</button>'; }).join('')
+      + mc.map(r => { const id = r.event_id && evs.some(e => e.id === r.event_id) ? r.event_id : ''; return '<button class="ev mc"' + (id ? ' data-ev="' + id + '"' : '') + ' data-id="' + id + '" title="' + esc(mcTip(r)) + '">' + esc(r.title.replace('美國 ', '')) + '</button>'; }).join('') + '</div>';
   }
   m.insertAdjacentHTML('beforeend', html + '</div>');
   const step = k => { const d = new Date(Date.UTC(y, mo - 1 + k, 1)); calMonth = d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1); render(); };
   $('#cPrev').onclick = () => step(-1); $('#cNext').onclick = () => step(1); $('#cNow').onclick = () => { calMonth = null; render(); };
-  m.querySelectorAll('.ev').forEach(b => b.onclick = () => openEvent(b.dataset.id));
+  m.querySelectorAll('.ev').forEach(b => b.onclick = () => b.dataset.id ? openEvent(b.dataset.id) : location.hash = 'macro');
 }
 
 // ── 04 回顧：該回來看＋統計 ──
@@ -1069,6 +1143,39 @@ function eventsTable(list) {
   return '<p style="padding-top:8px">' + selBtn() + '</p><table class="tbl"><thead><tr><th>事件</th><th>類型</th><th>狀態</th><th>公布日</th><th>結果</th></tr></thead><tbody>'
     + list.sort((a, b) => (b.release_date || '').localeCompare(a.release_date || '')).map(e => '<tr class="click" data-ev="' + e.id + '" data-id="' + e.id + '"><td>' + esc(e.title) + '</td><td>' + esc(e.type || '') + '</td><td>' + esc(e.status) + '<br><span style="font-size:12px">' + dueHtml(e) + '</span></td><td class="num">' + esc(e.release_date || '') + '</td><td>' + (e.result === '不符合' ? '<span style="color:var(--accent)">不符合</span>' : esc(e.result || '')) + '</td></tr>').join('')
     + '</tbody></table>';
+}
+// ── 08 總經日曆 ──
+let mcAhead = 12, mcShow = 20;
+function viewMacro(m) {
+  if (!MC || MC.error) { m.innerHTML = headHtmlSimple('總經日曆', '') + '<div class="empty"><b>' + (MC ? '暫時讀不到資料' : '載入中…') + '</b></div>'; return; }
+  const t = todayStr(), future = MC.rows.filter(r => !r.vals && r.date >= t), past = MC.rows.filter(r => r.vals || (r.R.manual && r.date < t)).reverse();
+  const inds = MC.rels.flatMap(R => R.ind.map((i, k) => ({ ...i, R, k, key: R.id + k }))), cur = inds.find(x => x.key === ui.mcInd) || inds.find(x => x.key === 'cpi0');
+  const pts = MC.rows.filter(r => r.rel === cur.R.id && r.vals && r.vals[cur.k][0] != null).map(r => [r.date, r.vals[cur.k][0]]);
+  const next = future.length ? mcTime(future[0]) : null;
+  m.innerHTML = headHtmlSimple('總經日曆', next ? '下一個 ' + MC_SHORT[future[0].rel] + ' ' + md(next.day) + ' ' + next.t : '')
+    + '<div class="mcnow"><div><div class="sect"><h3>接下來公布</h3></div><table class="tbl"><thead><tr><th>台灣時間</th><th>項目</th><th class="r">前值</th></tr></thead><tbody>'
+    + future.slice(0, mcAhead).map(r => '<tr' + (r.event_id && byId(DB.events, r.event_id) ? ' class="click" data-id="' + r.event_id + '"' : '') + '><td class="num">' + mcTime(r).text + '</td><td>' + esc(r.title) + '</td><td class="r num">' + (r.R.manual ? '<a href="' + esc(r.R.url) + '" target="_blank" rel="noopener">官網</a>' : r.prev ? mcFmt(r.R.ind[0], r.prev.vals[0][0]) : '—') + '</td></tr>').join('') + '</tbody></table>'
+    + '<div class="tools">' + (future.length > mcAhead ? '<button class="linkbtn" id="mcMoreF">顯示到 ' + future.at(-1).date.slice(0, 4) + ' 年底（共 ' + future.length + ' 項）</button>' : '') + '</div></div>'
+    + '<div><div class="sect"><h3>最新數字</h3></div><table class="tbl"><thead><tr><th>指標</th><th class="r">實際</th><th class="r">前值</th><th class="r">公布日</th></tr></thead><tbody>'
+    + inds.map(x => { const r = past.find(q => q.rel === x.R.id && q.vals); return '<tr class="click' + (x === cur ? ' on' : '') + '" data-ind="' + x.key + '"><td>' + esc(x.name) + '</td><td class="r num">' + mcFmt(x, r && r.vals[x.k][0]) + '</td><td class="r num">' + mcFmt(x, r && r.vals[x.k][1]) + '</td><td class="r num">' + (r ? md(r.date) : '—') + '</td></tr>'; }).join('') + '</tbody></table><div class="tools"><span class="lab">點一列看歷史走勢</span></div></div></div>'
+    + '<section class="cpc" id="mcC"><h3>' + esc(cur.name) + '<span class="num">' + mcFmt(cur, pts.length ? pts.at(-1)[1] : null) + '</span></h3><div data-chart data-wide="1"></div><p>' + (pts.length ? pts[0][0].slice(0, 4) + ' 年 ' + Number(pts[0][0].slice(5, 7)) + ' 月起，' : '') + '每次公布當下的數字，不含事後修正。' + (cur.clip ? '2020–2021 年疫情期間的極端值超出範圍，線貼在邊緣，滑過可看原值。' : '') + '</p></section>'
+    + '<div class="sect"><h3>已公布</h3></div><div class="cphist"><table class="tbl"><thead><tr><th>公布日</th><th>項目</th><th>實際（前值）</th></tr></thead><tbody id="mcBody"></tbody></table></div>'
+    + '<div class="tools"><button class="linkbtn" id="mcMore">再顯示 100 項</button><span class="lab" id="mcCnt"></span></div>'
+    + '<p class="legend">資料來源：FRED（聖路易聯邦準備銀行）、Fed 官網；未來日期依 OMB、ISM、Fed 公布的日程。公布後自動更新，利率決議隔天更新。2025 年 10 月因美國政府關門沒有 CPI，2026 年 10 月的年增因此留空。ISM 的授權條款不允許收錄數字，只列日期與官網連結。僅供參考，非投資建議。</p>';
+  const c = { i: 1, title: cur.name, years: true, clip: cur.clip, pct: cur.u === '%', fmt: v => mcFmt(cur, v) };
+  const draw = () => cpChart(m.querySelector('[data-chart]'), c, pts);
+  if (pts.length) draw();
+  onresize = () => { if (route().view === 'macro' && pts.length) draw(); };
+  const hist = () => {
+    $('#mcBody').innerHTML = past.slice(0, mcShow).map(r => { const e = r.event_id && byId(DB.events, r.event_id); return '<tr' + (e ? ' class="click" data-id="' + e.id + '"' : '') + '><td class="num">' + r.date.slice(2).replace(/-/g, '/') + '</td><td>' + esc(r.title) + '</td><td class="num">' + (r.vals ? r.R.ind.map((i, k) => esc(i.name) + ' ' + mcFmt(i, r.vals[k][0]) + '（' + mcFmt(i, r.vals[k][1]) + '）').join('　') : e && e.actual ? esc(e.actual) : '<a href="' + esc(r.R.url) + '" target="_blank" rel="noopener">官網</a>') + '</td></tr>'; }).join('');
+    $('#mcCnt').textContent = '已顯示 ' + Math.min(mcShow, past.length) + '／' + past.length + ' 項'; $('#mcMore').hidden = mcShow >= past.length;
+    m.querySelectorAll('tr[data-id]').forEach(x => x.onclick = e => { if (!e.target.closest('a')) openEvent(x.dataset.id); });
+  };
+  hist();
+  $('#mcMore').onclick = () => { mcShow += mcShow === 20 ? 80 : 100; hist(); };
+  const stay = () => { const y = scrollY; render(); scrollTo(0, y); };
+  if ($('#mcMoreF')) $('#mcMoreF').onclick = () => { mcAhead = 999; stay(); };
+  m.querySelectorAll('[data-ind]').forEach(x => x.onclick = () => { ui.mcInd = x.dataset.ind; saveUi(); stay(); $('#mcC').scrollIntoView({ block: 'center' }); });
 }
 function headHtmlSimple(title, meta) { return '<div class="head"><h2>' + esc(title) + '</h2><div class="meta">' + esc(meta) + '</div></div>'; }
 
@@ -1279,6 +1386,7 @@ $('#importFile').onchange = async ev => {
 
 loadWeather();
 loadChips();
+loadMacro();
 load().catch(e => { $('#main').innerHTML = '<div class="empty"><b>載入失敗</b>' + esc(e.message) + '</div>'; });
 </script>
 </body>
