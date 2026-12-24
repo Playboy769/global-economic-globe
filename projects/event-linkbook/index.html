@@ -614,15 +614,15 @@ function mcText(e) { // 滑鼠提示用：期間內公布的總經（沒填公�
 }
 // 時間軸事件的滑鼠提示。標題下只留公司名（使用者指定），天氣、波動度與期間內總經放這裡
 const evTip = e => [e.title, e.caption, [wxText(e), cpText(e)].filter(Boolean).join(' · '), mcText(e)].filter(Boolean).join('\n');
-function mcStrip(lo, hi, X, px, W) { // 日期刻度下的一列標記：◆ 對齊公布日，名稱擠在一起時往下排
+function mcStrip(lo, hi, X, px, W) { // 日期刻度下的一列標記：文字左緣對齊公布日，名稱擠在一起時往下排
   if (!MC || MC.error || ui.hideMacro) return '';
   const t = todayStr(), days = new Map(), lanes = [];
   for (const r of MC.rows) if (r.date >= ds(lo) && r.date <= ds(hi)) days.set(r.date, (days.get(r.date) || []).concat(r));
   let html = '';
   for (const [day, L] of days) {
-    const lab = L.map(r => MC_SHORT[r.rel]).join('、'), x = X(dn(day)) + px / 2 - 5, w = 18 + [...lab].reduce((a, c) => a + (c > '\u2e80' ? 11 : 7), 0);
+    const lab = L.map(r => MC_SHORT[r.rel]).join('、'), x = X(dn(day)), w = 10 + [...lab].reduce((a, c) => a + (c > '\u2e80' ? 11 : 7), 0);
     let k = lanes.findIndex(end => end <= x); if (k < 0) k = lanes.length; lanes[k] = x + w;
-    html += '<button data-mc class="' + (L.every(r => r.vals || r.date < t) ? 'done' : '') + '" style="left:' + x + 'px;top:' + (6 + k * 16) + 'px" title="' + esc(L.map(mcTip).join('\n\n')) + '">◆' + esc(lab) + '</button>';
+    html += '<button data-mc class="' + (L.every(r => r.vals || r.date < t) ? 'done' : '') + '" style="left:' + x + 'px;top:' + (6 + k * 16) + 'px" title="' + esc(L.map(mcTip).join('\n\n')) + '">' + esc(lab) + '</button>';
   }
   const next = MC.rows.find(r => r.date >= t && !r.vals);
   return '<div class="grow mc" style="height:' + Math.max(28, 12 + lanes.length * 16) + 'px"><div class="glabel" data-mc>總經公布' + (next ? '<span>下一個 ' + esc(MC_SHORT[next.rel]) + ' ' + md(next.date) + '</span>' : '') + '</div><div class="gtrack" style="width:' + W + 'px">' + html + '</div></div>';
