@@ -66,10 +66,19 @@ function variance(strikes, T) {
   return 2 / T * s - (F / K0 - 1) ** 2 / T;
 }
 // expiry：契約月份 → 實際到期日（遇連假會順延，由期貨行情最後出現日得知）；沒有就用第三個星期三
-async function optionDay(date, expiry = {}) {
+async function options(from, to, expiry = {}) { // { 日期: { pcr, iv } }
+  const days = new Map(), out = {};
+  for (const x of await finmind('TaiwanOptionDaily', 'TXO', from, to)) {
+    if (x.trading_session !== 'position') continue;
+    if (!days.has(x.date)) days.set(x.date, []);
+    days.get(x.date).push(x);
+  }
+  for (const [date, list] of days) out[date] = optionDay(date, list, expiry);
+  return out;
+}
+function optionDay(date, list, expiry) {
   let put = 0, call = 0; const M = new Map();
-  for (const x of await finmind('TaiwanOptionDaily', 'TXO', date, date)) {
-    if (x.trading_session !== 'position' || x.date !== date) continue;
+  for (const x of list) {
     // 官方 P/C 不計當天到期（已結算）的契約；遇連假順延時，名目到期日已過而仍在表上的就是當天到期
     if (!(nominalExpiry(x.contract_date) <= date)) if (x.call_put === 'put') put += x.open_interest; else call += x.open_interest;
     if (!/^\d{6}$/.test(x.contract_date)) continue;
@@ -148,7 +157,7 @@ function create(getDb) {
       const from = addDays(done, -7); // 往回多抓一週，順便接收更正、把估算換成官方值
       const { rows, expiry } = await futures(from, day);
       const have = new Set(db().prepare('SELECT date FROM chips WHERE pcr IS NOT NULL AND iv IS NOT NULL').all().map(r => r.date));
-      for (const r of rows) if (!have.has(r[0])) { const o = await optionDay(r[0], expiry); r[6] = o.pcr; r[7] = o.iv; r[8] = o.iv == null ? 0 : 1; }
+      for (const r of rows) if (!have.has(r[0])) { const o = (await options(r[0], r[0], expiry))[r[0]] || {}; r[6] = o.pcr ?? null; r[7] = o.iv ?? null; r[8] = o.iv == null ? 0 : 1; }
       try { const v = await volatility(day.slice(0, 7).replace('-', '')); for (const r of rows) if (v[r[0]]) { r[7] = v[r[0]]; r[8] = 0; } } catch (e) { console.warn('[chips]', e.message); }
       if (rows.length) save(db(), rows);
       console.log('[chips] ' + rows.length + ' 天，最新 ' + (rows.length ? rows.at(-1)[0] : '—'));
@@ -163,4 +172,4 @@ function create(getDb) {
   return { start, get, tick };
 }
 
-module.exports = { create, futures, optionDay, volatility, parseVolatility };
+module.exports = { create, futures, options, volatility, parseVolatility };
