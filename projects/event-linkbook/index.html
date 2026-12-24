@@ -65,11 +65,11 @@ main{min-width:0;padding:32px 32px 80px 32px}
 /* ── 時間軸（甘特） ── */
 .gantt{position:relative;overflow-x:auto;overflow-y:hidden;border-top:1px solid var(--hair)}
 .gin{position:relative}
-.grow{display:flex;min-height:60px;border-bottom:1px solid var(--hair)}
+.grow{display:flex;min-height:44px;border-bottom:1px solid var(--hair)}
 .grow.ghead,.grow.ggroup,.grow.gsect{min-height:0}
 .grow.ghead{height:48px;border-bottom:1px solid var(--line)}
 .grow.ggroup{height:44px;border-bottom:1px solid var(--line)}
-.glabel{position:sticky;left:0;z-index:3;background:var(--paper);flex:0 0 var(--lw);width:var(--lw);padding:8px 16px 8px 14px;border-right:1px solid var(--line);overflow:hidden;cursor:pointer}
+.glabel{position:sticky;left:0;z-index:3;background:var(--paper);flex:0 0 var(--lw);width:var(--lw);padding:10px 16px 10px 14px;border-right:1px solid var(--line);overflow:hidden;cursor:pointer}
 .glabel .t{display:block;overflow-wrap:anywhere;line-height:22px}
 .glabel .s{display:block;font-size:12px;line-height:18px;margin-top:2px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .glabel .s .late{color:var(--accent)}
@@ -89,7 +89,7 @@ main{min-width:0;padding:32px 32px 80px 32px}
 .gmonth{position:absolute;top:2px;font:600 13px/20px var(--serif);white-space:nowrap;padding-left:4px;border-left:1px solid var(--line)}
 .gday{position:absolute;top:24px;font-size:11px;line-height:20px;color:var(--mute);transform:translateX(-50%)}
 .gweekend{position:absolute;top:0;bottom:0;background:#f7f6f3}
-.bar{position:absolute;top:19px;height:22px;cursor:grab;touch-action:none}
+.bar{position:absolute;top:10px;height:22px;cursor:grab;touch-action:none}
 .bar.s0{background:var(--bar)}
 .bar.s1{background:var(--paper);border:1.5px solid var(--ink)}
 .bar.s2{background:var(--line)}
@@ -97,7 +97,7 @@ main{min-width:0;padding:32px 32px 80px 32px}
 .bar .h{position:absolute;top:0;bottom:0;width:8px;cursor:ew-resize}
 .bar .h.l{left:-4px}.bar .h.r{right:-4px}
 .bar.drag{opacity:.6}
-.blab{position:absolute;top:20px;font-size:12px;line-height:20px;white-space:nowrap;color:var(--ink2);pointer-events:none;padding-left:8px}
+.blab{position:absolute;top:11px;font-size:12px;line-height:20px;white-space:nowrap;color:var(--ink2);pointer-events:none;padding-left:8px}
 .blab.late{color:var(--accent)}
 .today{position:absolute;top:0;bottom:0;width:0;border-left:1px solid var(--accent);z-index:2;pointer-events:none}
 .todaylab{position:absolute;top:2px;font:600 11px/16px var(--sans);color:var(--accent);background:var(--paper);padding:0 4px;transform:translateX(-50%);z-index:4}
@@ -604,16 +604,16 @@ function mcLine(r) { // 一行摘要：主要指標的實際與前值
   return r.vals ? i.name + ' ' + mcFmt(i, r.vals[0][0]) + '，前值 ' + mcFmt(i, r.vals[0][1]) : r.prev ? i.name + '前值 ' + mcFmt(i, r.prev.vals[0][0]) : '';
 }
 const mcTip = r => r.title + '\n台灣時間 ' + mcTime(r).text + (r.vals ? '\n' + r.R.ind.map((i, k) => i.name + ' ' + mcFmt(i, r.vals[k][0]) + '（前值 ' + mcFmt(i, r.vals[k][1]) + '）').join('\n') : mcLine(r) ? '\n' + mcLine(r) : '');
-function mcText(e) { // 事件標題下：期間內公布的總經（沒填公布日就算到今天）；自動建的總經事件改列數字
-  if (!MC || MC.error) return null;
-  if (MC.ev[e.id]) return { t: mcLine(MC.ev[e.id]) };
-  if (!e.event_date) return null;
+const mcOwn = e => MC && !MC.error && MC.ev[e.id] ? mcLine(MC.ev[e.id]) : ''; // 自動建的總經事件：標題下列自己的數字
+function mcText(e) { // 滑鼠提示用：期間內公布的總經（沒填公布日就算到今天）
+  if (!MC || MC.error || MC.ev[e.id] || !e.event_date) return '';
   const a = [e.event_date, e.release_date || todayStr()].sort(), L = MC.rows.filter(r => r.date >= a[0] && r.date <= a[1]);
-  if (!L.length) return null;
+  if (!L.length) return '';
   const now = dn(todayStr()), top = [...L].sort((x, y) => MC_TOP.includes(y.rel) - MC_TOP.includes(x.rel) || Math.abs(dn(x.date) - now) - Math.abs(dn(y.date) - now)).slice(0, 3).sort((x, y) => x.date < y.date ? -1 : 1);
-  return { t: '期間內 ' + top.map(r => MC_SHORT[r.rel] + ' ' + md(r.date)).join('、') + (L.length > 3 ? ' 等 ' + L.length + ' 項' : ''),
-    tip: L.slice(-40).map(r => md(r.date) + ' ' + r.title + (r.vals ? '　' + mcFmt(r.R.ind[0], r.vals[0][0]) : '')).join('\n') };
+  return '期間內 ' + top.map(r => MC_SHORT[r.rel] + ' ' + md(r.date)).join('、') + (L.length > 3 ? ' 等 ' + L.length + ' 項' : '');
 }
+// 時間軸事件的滑鼠提示。標題下只留公司名（使用者指定），天氣、波動度與期間內總經放這裡
+const evTip = e => [e.title, e.caption, [wxText(e), cpText(e)].filter(Boolean).join(' · '), mcText(e)].filter(Boolean).join('\n');
 function mcStrip(lo, hi, X, px, W) { // 日期刻度下的一列標記：◆ 對齊公布日，名稱擠在一起時往下排
   if (!MC || MC.error || ui.hideMacro) return '';
   const t = todayStr(), days = new Map(), lanes = [];
@@ -961,20 +961,20 @@ function viewTimeline(m) {
   rows.forEach((r) => {
     if (r.sect != null) { html += '<div class="grow gsect ' + r.cls + '"><div class="glabel"><button class="sname" data-fold="' + r.key + '" aria-expanded="' + !r.fold + '" title="' + (r.fold ? '展開' : '收合') + '"><i>' + (r.fold ? '▸' : '▾') + '</i>' + esc(r.sect) + '</button><span>' + r.n + ' 件</span>' + (r.blk ? blockActs(r.blk) : '') + '</div><div class="gtrack" style="width:' + W + 'px"></div></div>'; return; }
     if (r.group != null) { html += '<div class="grow ggroup' + (r.tm ? ' tm' : '') + '"><div class="glabel">' + esc(r.group) + '<span>' + (r.note ? r.note + ' · ' : '') + r.n + ' 件</span></div><div class="gtrack" style="width:' + W + 'px"></div></div>'; return; }
-    const e = r.e, q = mcText(e);
+    const e = r.e, tip = esc(evTip(e));
     const s = e.event_date ? dn(e.event_date) : (e.release_date ? dn(e.release_date) : null);
     const f = e.release_date ? dn(e.release_date) : s;
     let bar = '';
     if (s != null) {
       const cls = 's' + DB.enums.status.indexOf(e.status) + (!e.event_date || !e.release_date ? ' point' : '');
       const a = Math.min(s, f), b = Math.max(s, f);
-      bar = '<div class="bar ' + cls + '" data-id="' + e.id + '" data-ev="' + e.id + '" style="left:' + X(a) + 'px;width:' + ((b - a + 1) * px) + 'px" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '">'
+      bar = '<div class="bar ' + cls + '" data-id="' + e.id + '" data-ev="' + e.id + '" style="left:' + X(a) + 'px;width:' + ((b - a + 1) * px) + 'px" title="' + tip + '">'
         + (e.event_date && e.release_date ? '<i class="h l"></i><i class="h r"></i>' : '') + '</div>';
       const d = due(e);
       if (d) bar += '<span class="blab' + (d.late ? ' late' : '') + '" style="left:' + X(b + 1) + 'px">' + d.text + '</span>';
       if (!ypos[e.id]) ypos[e.id] = { a: X(a), b: X(b + 1) };
     }
-    html += '<div class="grow ' + (r.cls || '') + '"><div class="glabel" data-ev="' + e.id + '" data-open="' + e.id + '" title="' + esc(e.title + (e.caption ? '\n' + e.caption : '')) + '"><span class="t">' + (r.blk ? dirMark(e) : '') + esc(e.title) + '</span><span class="s">' + [esc(companyNames(e)), wxText(e), cpText(e), s == null ? '未設日期' : ''].filter(Boolean).join(' · ') + '</span>' + (q && q.t ? '<span class="s"' + (q.tip ? ' title="' + esc(q.tip) + '"' : '') + '>' + esc(q.t) + '</span>' : '') + '</div>'
+    html += '<div class="grow ' + (r.cls || '') + '"><div class="glabel" data-ev="' + e.id + '" data-open="' + e.id + '" title="' + tip + '"><span class="t">' + (r.blk ? dirMark(e) : '') + esc(e.title) + '</span>' + [[esc(companyNames(e)), s == null ? '未設日期' : ''].filter(Boolean).join(' · '), esc(mcOwn(e))].filter(Boolean).map(x => '<span class="s">' + x + '</span>').join('') + '</div>'
       + '<div class="gtrack" style="width:' + W + 'px">' + shade + bar + '</div></div>';
   });
   html += '<div class="today" style="left:' + (LW + X(today) + px / 2) + 'px"></div>';
