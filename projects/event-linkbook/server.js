@@ -19,6 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const auth = require('./auth');
 const store = require('./store');
+const images = require('./images');
 const weather = require('./weather').create(store.open);
 const chips = require('./chips').create(store.open);
 const macro = require('./macro').create(store);
@@ -188,6 +189,7 @@ const KINDS = {
   companies: { create: store.createCompany, update: store.updateCompany, remove: store.removeCompany },
   blocks: { create: store.createBlock, update: store.updateBlock, remove: store.removeBlock },
   theses: { create: store.createThesis, update: store.updateThesis, remove: store.removeThesis },
+  images: { create: b => images.add(store.open(), b), update: (id, b) => images.update(store.open(), id, b), remove: id => images.remove(store.open(), id), bodyMax: 8 * 1024 * 1024 },
 };
 
 async function handleApi(req, res, pathname, email) {
@@ -221,7 +223,13 @@ async function handleApi(req, res, pathname, email) {
   const kind = KINDS[parts[1]];
   if (!kind || parts.length > 3) return sendJSON(res, 404, { error: 'no such endpoint' });
   const id = parts[2];
-  if (!id && m === 'POST') return sendJSON(res, 200, kind.create(await readBody(req, 1024 * 1024)));
+  if (parts[1] === 'images' && id && m === 'GET') {
+    const im = images.get(store.open(), id);
+    // 圖片內容不會改（換圖＝新編號），可以長期快取
+    res.writeHead(200, securityHeaders({ 'content-type': im.mime, 'content-length': im.data.length, 'Cache-Control': 'private, max-age=31536000, immutable' }));
+    return res.end(im.data);
+  }
+  if (!id && m === 'POST') return sendJSON(res, 200, kind.create(await readBody(req, kind.bodyMax || 1024 * 1024)));
   if (id && m === 'PATCH') return sendJSON(res, 200, kind.update(id, await readBody(req, 1024 * 1024)));
   if (id && m === 'DELETE') return sendJSON(res, 200, kind.remove(id));
   return sendJSON(res, 405, { error: 'method not allowed' });

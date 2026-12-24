@@ -260,6 +260,17 @@ main{min-width:0;padding:32px 32px 80px 32px}
 .coact{display:flex;gap:16px;padding-top:12px}.coact .danger{margin-left:auto}
 .rel input{width:100%;border:0;border-bottom:1px solid var(--line);padding:4px 0;outline:none;font-size:13px}
 .sugg{border-bottom:1px solid var(--line)}
+.pic{padding:8px 0 4px}
+.pic img{display:block;width:100%;height:auto;border:1px solid var(--line);cursor:zoom-in}
+.pic div{display:flex;gap:12px;align-items:baseline}
+.pic div button{flex:none;font-size:12px;color:var(--mute)}
+.lbox{position:fixed;inset:0;z-index:40;background:var(--paper);display:none;flex-direction:column}
+.lbox.open{display:flex}
+.lbox .bar2{display:flex;justify-content:space-between;gap:24px;padding:12px 24px;border-bottom:1px solid var(--line);font-size:13px}
+.lbox .bar2 span{min-width:0}.lbox .bar2 button{flex:none}
+.lbox .view{flex:1;min-height:0;overflow:auto;padding:16px}
+.lbox img{display:block;margin:0 auto;max-width:100%;max-height:100%;cursor:zoom-in}
+.lbox.full img{max-width:none;max-height:none;cursor:zoom-out}
 .sugg button{display:block;width:100%;text-align:left;font-size:13px;padding:4px 0;color:var(--ink2)}
 .sugg button:hover,.sugg button.on{color:var(--ink);text-decoration:underline}
 .dfoot{display:flex;justify-content:space-between;align-items:center;padding:16px 32px;border-top:1px solid var(--line)}
@@ -351,6 +362,10 @@ main{min-width:0;padding:32px 32px 80px 32px}
   <button class="danger" id="bTrash">移到垃圾桶</button>
   <span class="dim">按住 Shift 可連續選取</span>
   <button class="linkbtn end" id="bEnd">結束選取 Esc</button>
+</div>
+<div class="lbox" id="lbox" role="dialog" aria-label="放大圖片">
+  <div class="bar2"><span id="lCap"></span><button id="lClose">關閉 Esc</button></div>
+  <div class="view"><img id="lImg" alt=""></div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -1220,6 +1235,7 @@ $('#dSave').onclick = async () => { if (!drawerSave) return; try { $('#dSave').d
 $('#dDelete').onclick = async () => { if (!drawerDelete) return; try { if (await drawerDelete()) { closeDrawer(); await load(); } } catch (e) { $('#dErr').textContent = e.message; } };
 $('#dForm').addEventListener('submit', e => { e.preventDefault(); $('#dSave').click(); });
 document.addEventListener('keydown', e => {
+  if ($('#lbox').classList.contains('open')) { if (e.key === 'Escape') closePic(); return; }
   if (e.key === 'Escape') { if ($('#drawer').classList.contains('open')) closeDrawer(); else endSel(); }
   if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !$('#drawer').classList.contains('open')) { e.preventDefault(); openEvent(null); }
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && $('#drawer').classList.contains('open')) $('#dSave').click();
@@ -1268,6 +1284,51 @@ function wireRel(root, key, source, chosen, labelOf) {
   return () => sel;
 }
 
+// ── 事件附圖：在抽屜裡先暫存，按「儲存」才真的上傳／刪除；關閉抽屜就放棄 ──
+const PIC_MAX = 6, PIC_BYTES = 5 * 1024 * 1024;
+function openPic(src, caption) {
+  $('#lImg').src = src; $('#lImg').alt = caption || '附圖'; $('#lCap').textContent = caption || '';
+  $('#lbox').classList.remove('full'); $('#lbox').classList.add('open'); $('#lClose').focus();
+}
+function closePic() { $('#lbox').classList.remove('open'); $('#lImg').removeAttribute('src'); }
+$('#lClose').onclick = closePic;
+$('#lImg').onclick = () => $('#lbox').classList.toggle('full'); // 符合視窗 ↔ 原始大小
+function wirePics(root, had) {
+  const box = root.querySelector('#pics'), file = root.querySelector('#picFile');
+  const list = had.map(p => ({ id: p.id, caption: p.caption || '', was: p.caption || '' })), gone = [];
+  const draw = () => {
+    box.innerHTML = list.map((p, i) => '<div class="pic"><img data-i="' + i + '" src="' + (p.data || '/api/images/' + p.id) + '" alt="' + esc(p.caption || '附圖') + '"><div><input type="text" data-c="' + i + '" maxlength="200" value="' + esc(p.caption) + '" placeholder="圖說（選填）"><button type="button" data-r="' + i + '">移除</button></div></div>').join('');
+    box.querySelectorAll('img').forEach(x => x.onclick = () => { const p = list[x.dataset.i]; openPic(x.src, p.caption); });
+    box.querySelectorAll('[data-c]').forEach(x => x.oninput = () => { list[x.dataset.c].caption = x.value; });
+    box.querySelectorAll('[data-r]').forEach(x => x.onclick = () => { const p = list.splice(x.dataset.r, 1)[0]; if (p.id) gone.push(p.id); draw(); });
+    root.querySelector('#picAdd').textContent = list.length < PIC_MAX ? '＋ 加入圖片' : '已達 ' + PIC_MAX + ' 張上限';
+    root.querySelector('#picAdd').disabled = list.length >= PIC_MAX;
+  };
+  const take = async files => {
+    $('#dErr').textContent = '';
+    for (const f of files) {
+      if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) { $('#dErr').textContent = '只支援 PNG、JPG、WebP、GIF 圖片'; continue; }
+      if (f.size > PIC_BYTES) { $('#dErr').textContent = '圖片超過 5 MB'; continue; }
+      const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
+      if (list.length >= PIC_MAX) { $('#dErr').textContent = '一個事件最多 ' + PIC_MAX + ' 張圖'; break; }
+      list.push({ data, caption: '', was: '' });
+    }
+    draw();
+  };
+  root.querySelector('#picAdd').onclick = () => file.click();
+  file.onchange = () => { take([...file.files]); file.value = ''; };
+  root.onpaste = e => { const fs = [...(e.clipboardData ? e.clipboardData.files : [])].filter(f => f.type.startsWith('image/')); if (fs.length) { e.preventDefault(); take(fs); } };
+  draw();
+  return async evId => {
+    while (gone.length) { await api('DELETE', '/api/images/' + gone[0]); gone.shift(); }
+    for (const p of list) {
+      const caption = p.caption.trim();
+      if (!p.id) { p.id = (await api('POST', '/api/images', { event_id: evId, data: p.data, caption })).id; p.was = caption; }
+      else if (caption !== p.was) { await api('PATCH', '/api/images/' + p.id, { caption }); p.was = caption; }
+    }
+  };
+}
+
 function openEvent(id, preset) {
   const e = id ? byId(DB.events, id) : Object.assign({ title: '', caption: '', type: '新聞', status: '等待資料', importance: '中', event_date: todayStr(), release_date: '', rumor: '', actual: '', result: '', source_url: '', expectation: '', confidence: '', direction: '', block: '', notes: DB.templates['新聞'] || '', company_ids: [], thesis_ids: [], cause_ids: [], effect_ids: [] }, preset || {});
   if (!e) return;
@@ -1287,6 +1348,7 @@ function openEvent(id, preset) {
     + relPicker('thesis', '論點', null, null, 'thesis')
     + relPicker('cause', '前因事件（哪些事件導致這件）')
     + relPicker('effect', '後續事件（這件會引出哪些事件）')
+    + '<div class="f"><span>圖片（最多 ' + PIC_MAX + ' 張，也可直接貼上；匯出 JSON 不含圖片）</span><div id="pics"></div><button type="button" class="linkbtn" id="picAdd"></button><input type="file" id="picFile" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></div>'
     + notesFld('筆記', e.notes);
   openDrawer(id ? '編輯事件' : '新事件', html,
     async () => {
@@ -1299,13 +1361,17 @@ function openEvent(id, preset) {
       // 填了驗證結果卻還在「等待資料」，自動推進到待驗證
       if (body.result && body.status === '等待資料') body.status = '待驗證';
       body.company_ids = getC(); body.thesis_ids = getT(); body.cause_ids = getCa(); body.effect_ids = getEf();
-      if (id) await api('PATCH', '/api/events/' + id, body); else await api('POST', '/api/events', body);
-      toast(id ? '已儲存' : '已新增事件');
+      const isNew = !id;
+      // 新事件先拿到編號再傳圖；記住編號，傳圖失敗重按儲存才不會多建一件
+      if (id) await api('PATCH', '/api/events/' + id, body); else id = (await api('POST', '/api/events', body)).id;
+      await savePics(id);
+      toast(isNew ? '已新增事件' : '已儲存');
     },
     id ? async () => { await api('DELETE', '/api/events/' + id); toast('已移到垃圾桶，可到垃圾桶還原'); return true; } : null);
   const f = $('#dForm');
   const getC = wireRel(f, 'company', () => DB.companies, e.company_ids, x => x.name + (x.ticker ? ' ' + x.ticker : ''));
   const getT = wireRel(f, 'thesis', () => DB.theses, e.thesis_ids, x => x.title);
+  const savePics = wirePics(f, e.images || []);
   const others = () => DB.events.filter(x => x.id !== id);
   const getCa = wireRel(f, 'cause', others, e.cause_ids, x => x.title);
   const getEf = wireRel(f, 'effect', others, e.effect_ids, x => x.title);

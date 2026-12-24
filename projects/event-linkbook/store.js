@@ -14,6 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
+const images = require('./images');
 
 const DATA_DIR = process.env.LINKBOOK_DATA_DIR || '/data';
 const DB_PATH = process.env.LINKBOOK_DB_PATH || path.join(DATA_DIR, 'linkbook.db');
@@ -102,6 +103,7 @@ function open() {
     db.exec('ALTER TABLE events ADD COLUMN deleted_at TEXT');
   }
   db.exec('CREATE TABLE IF NOT EXISTS blocks (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, position INTEGER NOT NULL, created_at TEXT NOT NULL)');
+  images.init(db);
   syncBlocks();
   seedIfEmpty();
   return db;
@@ -267,7 +269,7 @@ function batchEvents(body) {
     run = id => st.run(id);
   } else if (body.action === 'purge') {
     const st = db.prepare('DELETE FROM events WHERE id = ? AND deleted_at IS NOT NULL');
-    run = id => st.run(id);
+    run = id => { const r = st.run(id); if (r.changes) images.dropFor(db, id); return r; };
   } else if (body.action === 'update') {
     const data = clean(body.patch || {}, ['block', 'status', 'direction']);
     validateEvent(data, false);
@@ -419,6 +421,9 @@ function all() {
   open();
   const raw = rawEvents();
   const events = raw.filter(e => !e.deleted_at), live = new Set(events.map(e => e.id));
+  // 附圖只給畫面用（編號與圖說），不進匯出檔
+  const pics = images.byEvent(db);
+  for (const e of raw) e.images = pics[e.id] || [];
   // 畫面上的前因／後續只列還在的事件
   for (const e of events) { e.cause_ids = e.cause_ids.filter(x => live.has(x)); e.effect_ids = e.effect_ids.filter(x => live.has(x)); }
   return {

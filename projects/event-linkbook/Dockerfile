@@ -9,6 +9,7 @@ COPY projects/event-linkbook/index.html /app/index.html
 COPY projects/event-linkbook/server.js  /app/server.js
 COPY projects/event-linkbook/auth.js    /app/auth.js
 COPY projects/event-linkbook/store.js   /app/store.js
+COPY projects/event-linkbook/images.js  /app/images.js
 COPY projects/event-linkbook/weather.js /app/weather.js
 COPY projects/event-linkbook/chips.js   /app/chips.js
 COPY projects/event-linkbook/chips-seed.json /app/chips-seed.json

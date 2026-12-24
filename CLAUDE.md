@@ -2164,6 +2164,7 @@ Google 回呼卡在「Invalid or expired login request」，人被鎖在自己�
   - ⚠️ **ISM 只放日期與官網連結，不要加抓取**：其條款禁止重製、封存、做成表格或時間序列，報告頁也會把程式導去登入頁；第三方副本（DBnomics 等）同樣不用。數字由使用者自己填進事件的「實際」。
   - ⚠️ GDP 終值常與修正值相同，此時 FRED 不更新季增年率序列，要用 `GDPC1` 的更新時間判斷是否已公布。2025 年 10 月政府關門沒有 CPI，2026-10 的年增因此是空的，不是漏抓。
   - **每年 12 月要更新日程**：改 `tools/build-macro-seed.js` 的 `NEXT`／`NEXT_FOMC` 後重跑（檔頭有指令與官方來源）。JOLTS、ADP 只先填到 2027-01，其餘等 FRED 公布日曆出現自動補；FRED 改期時事件會跟著移（啟動時種子日程只在前後 14 天沒有同一份報告才補，不會蓋回舊日期）。
+- **事件附圖（2026-12-24）**：`images.js`，圖片存 SQLite `event_images`（BLOB），一件最多 6 張、單張 5 MB、總量 300 MB，只收 PNG／JPG／WebP／GIF（核對檔頭，不收 SVG）。只在編輯抽屜「筆記」上方顯示，點圖放大、再點切換原始大小；加圖／移除要按「儲存」才生效。**匯出 JSON 不含圖片**（使用者決定）；資料表刻意不設外鍵，匯入後事件 id 還在就會自動接回，永久刪除事件才會刪圖。API：`POST /api/images` `{event_id, data(base64), caption}`、`GET|PATCH|DELETE /api/images/:id`，清單在 `/api/all` 各事件的 `images`。
 - ⚠️ **登入已關閉（2026-12-13，使用者要求，為了讓 Claude 直接用 API 寫入事件）**：service 變數 `REQUIRE_LOGIN=0`，現在知道網址的人都能讀寫。要恢復就刪掉該變數並重新部署。
 
 #### cosmetics-codex（日韓化妝品圖鑑，2026-09-03 新增）
