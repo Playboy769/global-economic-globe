@@ -19,6 +19,7 @@
       {"name": "象限圖產生器", "path": "projects/quadrant-chart-demo", "desc": "2×2 散點圖"},
       {"name": "股票分析器", "path": "projects/stock-analyzer", "desc": "台美股分析工具"},
       {"name": "科技估值篩選", "path": "projects/tech-value-screener", "desc": "科技股估值篩選與報表"},
+      {"name": "雙北開放資料日報", "path": "projects/taipei-open-data-daily", "desc": "每天抽五份雙北開放資料，自動分析、畫圖並附 Claude 解讀"},
       {"name": "美債殖利率儀表板", "path": "projects/treasury-yield-dashboard", "desc": "殖利率、利差與拍賣的 Excel 儀表板"},
       {"name": "moomoo 產業板塊資料", "path": "projects/moomoo-plate-list", "desc": "美股產業板塊與成分股清單"},
       {"name": "食物熱量查詢", "path": "projects/food-calorie-lookup", "desc": "食物熱量查詢頁"},

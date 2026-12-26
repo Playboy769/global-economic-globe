@@ -886,6 +886,20 @@
         "projects/options-strategy-guide"
       ],
       "port": 8197
+    },
+    {
+      "name": "taipei-open-data-daily",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8203",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "projects/taipei-open-data-daily/site"
+      ],
+      "port": 8203
     }
   ]
 }

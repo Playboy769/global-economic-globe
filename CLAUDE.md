@@ -241,6 +241,7 @@ folder 一律 `globe-invest/app/<x>/index.html`。本地整站 `globe-invest-app
 | 股票分析器 | `projects/stock-analyzer/` | — |
 | 科技估值篩選 | `projects/tech-value-screener/` | — |
 | 食物熱量查詢 | `projects/food-calorie-lookup/` | `food-calorie-lookup` :8131 |
+| **雙北開放資料日報**（每天從 data.gov.tw 抽五份不同主題、分析、畫圖、寫解讀，2026-12-24 新增）| `projects/taipei-open-data-daily/`：`run.py`＋`tod/`；成品 `site/index.html`（可直接雙擊）。規則見 `README.md`，解讀格式見 `DAILY.md`。**兩段排程**：Windows 工作排程 `TaipeiOpenDataDaily` 07:30 抓取計算、Claude 桌面版排程任務 `taipei-open-data-daily` 08:00 寫解讀（`publish` 會核對每個數字）。`data/`、`site/` 不進 git | `taipei-open-data-daily` :8203 |
 | **報告用圖表產生器**（折線／長條／甘特／圓餅／瀑布／散點／熱力圖／分層關係／堆疊面積／雷達／箱型／Sankey）| `chart-tools/`（**2026-12-03 起是自己的巢狀 repo** `Playboy769/chart-tools`，私有；主 repo 以 `.gitignore` 排除，改動在它自己的 repo commit／push）。`index.html` 是**工作台**：左側分類＋搜尋選單、右側 iframe 開工具、`#工具名` 記住目前工具，左下有「配色記憶」（檢視／刪除 `chart-tools:colors`）與「收集籃」（各工具輸出區按「加入收集籃」存進 `chart-tools:basket`，可逐張複製或下載合併 HTML）| `chart-tools` :8158 |
 | 象限圖產生器（2×2 散點）| `projects/quadrant-chart-demo/`（單一 `index.html`）| `quadrant-chart-demo` :8160 |
 | Earnings 分析（範本源 JNJ，見下方框架章節）| `research/<ticker>-analysis-*/`；各 ticker 一資料夾 | panw :8133 / sumco :8134 / dell :8135 / tsmc :8138 / ms :8139 / lrcx :8140 |
